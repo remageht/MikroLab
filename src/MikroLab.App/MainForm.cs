@@ -55,6 +55,7 @@ namespace MikroLab.App
         private readonly Label _reasonLabel;
         private readonly Label _workspaceLabel;
         private readonly Label _tagline;
+        private readonly UiButton _aboutButton;
         private readonly UiButton _settingsButton;
         private readonly MikroLabSettings _settings = MikroLabSettings.Load();
 
@@ -78,7 +79,7 @@ namespace MikroLab.App
             Font = AppTheme.UiFont;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1420, 880);
-            MinimumSize = new Size(1120, 720);
+            MinimumSize = new Size(640, 480);
             DoubleBuffered = true;
             KeyPreview = true;
 
@@ -219,7 +220,7 @@ namespace MikroLab.App
             _switchBar.Controls.Add(_i8086Tab);
             _switchBar.Controls.Add(_x64Tab);
 
-            var about = new UiButton
+            _aboutButton = new UiButton
             {
                 Text = "Справка · F1",
                 Kind = UiButtonKind.Ghost,
@@ -241,9 +242,8 @@ namespace MikroLab.App
             _toolTips.SetToolTip(_settingsButton,
                 "Скорость, автосборка, адрес загрузки, тумблеры стенда");
 
-            about.Click += (sender, args) => ShowHelp();
-            _toolTips.SetToolTip(about, "Горячие клавиши, возможности и лицензия");
-
+            _aboutButton.Click += (sender, args) => ShowHelp();
+            _toolTips.SetToolTip(_aboutButton, "Горячие клавиши, возможности и лицензия");
             _fileButton = new UiButton
             {
                 Text = "Файл",
@@ -278,17 +278,9 @@ namespace MikroLab.App
             _header.Controls.Add(_switchBar);
             _header.Controls.Add(_speedLabel);
             _header.Controls.Add(_speedBox);
-            _header.Controls.Add(about);
+            _header.Controls.Add(_aboutButton);
             _header.Controls.Add(_settingsButton);
-            _header.Resize += (sender, args) =>
-            {
-                _switchBar.Left = Math.Max(448, (_header.Width - _switchBar.Width) / 2);
-                _switchBar.Top = 12;
-                about.Location = new Point(_header.Width - about.Width - 18, 16);
-                _settingsButton.Location = new Point(about.Left - _settingsButton.Width - 8, 16);
-                _speedBox.Location = new Point(_settingsButton.Left - _speedBox.Width - 10, 17);
-                _speedLabel.Location = new Point(_speedBox.Left - _speedLabel.Width - 8, 24);
-            };
+            _header.Resize += (sender, args) => LayoutHeader();
 
             // ------------------------------------------------------------------ workspaces
 
@@ -388,6 +380,7 @@ namespace MikroLab.App
             _host.Session.PublishSnapshot();
             ApplySettings();
             SwitchTo(Workspace.Studio);
+            LayoutHeader();
             CheckForUpdateAsync();
             UpdateTitle();
             PumpUi();
@@ -410,6 +403,87 @@ namespace MikroLab.App
                 Margin = new Padding(0),
                 BackColor = Color.Transparent
             };
+        }
+
+        /// <summary>
+        /// Arranges the header for the current width. The window may be made
+        /// half as wide as before (for side-by-side work), so secondary
+        /// controls hide progressively and the tab strip shrinks instead of
+        /// overlapping the buttons on the right.
+        /// </summary>
+        private void LayoutHeader()
+        {
+            if (_header == null || _aboutButton == null || _header.Width <= 0)
+                return;
+
+            int width = _header.Width;
+            bool showTagline = width >= 1200;
+            bool showAbout = width >= 860;
+            bool showSpeed = width >= 980;
+
+            _tagline.Visible = showTagline;
+            _aboutButton.Visible = showAbout;
+            _speedLabel.Visible = showSpeed;
+            _speedBox.Visible = showSpeed;
+            _fileButton.Visible = true;
+
+            int right = width - 14;
+            if (showAbout)
+            {
+                _aboutButton.Location = new Point(right - _aboutButton.Width, 16);
+                right = _aboutButton.Left - 8;
+            }
+
+            int settingsWidth = width < 800 ? 84 : 100;
+            _settingsButton.Width = settingsWidth;
+            _settingsButton.Location = new Point(right - settingsWidth, 16);
+            right = _settingsButton.Left - 6;
+
+            if (showSpeed)
+            {
+                _speedBox.Location = new Point(right - _speedBox.Width, 17);
+                right = _speedBox.Left - 10;
+                _speedLabel.Location = new Point(right - _speedLabel.Width, 24);
+                right = _speedLabel.Left - 8;
+            }
+
+            int fileWidth = width < 800 ? 68 : 82;
+            _fileButton.Width = fileWidth;
+            _fileButton.Location = new Point(right - fileWidth, 16);
+            right = _fileButton.Left - 8;
+
+            bool ultraCompact = width < 800;
+            bool compact = width < 1180;
+            int studioWidth = ultraCompact ? 80 : (compact ? 104 : 128);
+            int labWidth = ultraCompact ? 92 : (compact ? 112 : 128);
+            int i8086Width = ultraCompact ? 60 : (compact ? 76 : 92);
+            int x64Width = ultraCompact ? 50 : (compact ? 62 : 78);
+
+            _studioTab.Text = "Студия";
+            _labTab.Text = ultraCompact ? "Лаб" : "Лаборатория";
+            _i8086Tab.Text = "i8086";
+            _x64Tab.Text = "x64";
+
+            _studioTab.Width = studioWidth;
+            _labTab.Width = labWidth;
+            _i8086Tab.Width = i8086Width;
+            _x64Tab.Width = x64Width;
+
+            int x = 4;
+            _studioTab.Location = new Point(x, 4);
+            x += studioWidth;
+            _labTab.Location = new Point(x, 4);
+            x += labWidth + 4;
+            _i8086Tab.Location = new Point(x, 4);
+            x += i8086Width + 4;
+            _x64Tab.Location = new Point(x, 4);
+            int barWidth = x + x64Width + 8;
+
+            int left = Math.Max(ultraCompact ? 140 : 170, showTagline ? _tagline.Left + _tagline.PreferredWidth + 14 : 0);
+            int available = Math.Max(barWidth, right - left);
+            _switchBar.Width = barWidth;
+            _switchBar.Left = left + Math.Max(0, (available - barWidth) / 2);
+            _switchBar.Top = 12;
         }
 
         /// <summary>

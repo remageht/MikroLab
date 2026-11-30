@@ -94,9 +94,25 @@ namespace MikroLab.App.Controls
             return Math.Max(0, _editor.GetLineFromCharIndex(index));
         }
 
+        /// <summary>
+        /// Exact line spacing of the editor. Uses the currently visible lines
+        /// rather than line 0 so it stays accurate even after scrolling far down.
+        /// </summary>
         private int LineHeight()
         {
-            return _editor != null ? Math.Max(16, _editor.Font.Height + 2) : 18;
+            if (_editor == null) return 18;
+
+            int firstLine = FirstVisibleLine();
+            int first = _editor.GetFirstCharIndexFromLine(firstLine);
+            int second = _editor.GetFirstCharIndexFromLine(firstLine + 1);
+            if (first >= 0 && second >= 0)
+            {
+                int delta = _editor.GetPositionFromCharIndex(second).Y -
+                            _editor.GetPositionFromCharIndex(first).Y;
+                if (delta > 0) return delta;
+            }
+
+            return Math.Max(1, _editor.Font.Height);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -110,7 +126,6 @@ namespace MikroLab.App.Controls
             int first = FirstVisibleLine();
             int lineHeight = LineHeight();
             int visible = Math.Max(1, (Height / lineHeight) + 2);
-            int top = _editor.GetPositionFromCharIndex(0).Y;
             int numberWidth = Width - 30;
 
             using (var divider = new Pen(AppTheme.BorderSoft))
@@ -118,13 +133,29 @@ namespace MikroLab.App.Controls
                 graphics.DrawLine(divider, Width - 1, 0, Width - 1, Height);
             }
 
+            int prevY = -1;
             for (int offset = 0; offset < visible; offset++)
             {
                 int line = first + offset;
                 if (line >= _editor.Lines.Length) break;
 
-                int y = top + offset * lineHeight;
-                if (y > Height) break;
+                // Query the exact client-Y position of this line directly from
+                // the editor. This avoids cumulative rounding errors and handles
+                // scrolled-off character 0 correctly.
+                int charIndex = _editor.GetFirstCharIndexFromLine(line);
+                int y;
+                if (charIndex >= 0)
+                {
+                    y = _editor.GetPositionFromCharIndex(charIndex).Y;
+                }
+                else
+                {
+                    y = prevY >= 0 ? prevY + lineHeight : offset * lineHeight;
+                }
+                prevY = y;
+
+                if (y >= Height) break;
+                if (y + lineHeight <= 0) continue;
 
                 bool isBreakpoint = _breakpoints.Contains(line + 1);
                 bool isExecution = _executionLine == line + 1;
@@ -174,13 +205,15 @@ namespace MikroLab.App.Controls
             base.OnMouseDown(e);
             if (_editor == null) return;
 
-            int first = FirstVisibleLine();
-            int lineHeight = LineHeight();
-            int top = _editor.GetPositionFromCharIndex(0).Y;
-            int line = first + Math.Max(0, (e.Y - top) / lineHeight) + 1;
-            if (line >= 1 && line <= _editor.Lines.Length)
+            Point clickPt = new Point(1, e.Y);
+            int charIndex = _editor.GetCharIndexFromPosition(clickPt);
+            if (charIndex >= 0)
             {
-                LineClicked?.Invoke(line);
+                int line = _editor.GetLineFromCharIndex(charIndex) + 1;
+                if (line >= 1 && line <= _editor.Lines.Length)
+                {
+                    LineClicked?.Invoke(line);
+                }
             }
         }
     }
@@ -290,7 +323,12 @@ namespace MikroLab.App.Controls
         public void SetFontScale(int percent)
         {
             float scale = Math.Max(0.7f, Math.Min(1.8f, percent / 100f));
-            Font = new Font(AppTheme.MonoFont.FontFamily, AppTheme.MonoFont.Size * scale);
+            Font scaled = new Font(AppTheme.MonoFont.FontFamily, AppTheme.MonoFont.Size * scale);
+            Font previous = _text.Font;
+            _text.Font = scaled;
+            if (previous != null && !ReferenceEquals(previous, AppTheme.MonoFont))
+                previous.Dispose();
+            _gutter.Invalidate();
         }
 
         public string Code

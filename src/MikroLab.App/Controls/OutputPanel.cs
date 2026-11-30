@@ -71,7 +71,7 @@ namespace MikroLab.App.Controls
                 Font = AppTheme.MonoSmall,
                 ReadOnly = true,
                 WordWrap = false,
-                ScrollBars = RichTextBoxScrollBars.Vertical,
+                ScrollBars = RichTextBoxScrollBars.Both,
                 DetectUrls = false,
                 HideSelection = false,
                 Margin = new Padding(0)

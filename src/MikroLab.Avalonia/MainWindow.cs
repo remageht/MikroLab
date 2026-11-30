@@ -105,8 +105,8 @@ namespace MikroLab.Studio
             Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://MikroLab/Assets/mikrolab-icon.png")));
             Width = 1420;
             Height = 880;
-            MinWidth = 1120;
-            MinHeight = 720;
+            MinWidth = 640;
+            MinHeight = 480;
             Background = AppTheme.Brush(AppTheme.Window);
             Foreground = AppTheme.Brush(AppTheme.Text);
             FontFamily = AppTheme.UiFamily;
@@ -285,16 +285,43 @@ namespace MikroLab.Studio
             _settingsButton.Click += () => _ = ShowSettingsAsync();
             ToolTip.SetTip(_settingsButton,
                 "Скорость, автосборка, адрес загрузки, тумблеры стенда");
-            headerLayout.Children.Add(_settingsButton);
-            Grid.SetColumn(_settingsButton, 5);
 
             about.Click += ShowHelp;
             ToolTip.SetTip(about, "Горячие клавиши, возможности и лицензия");
-            headerLayout.Children.Add(about);
-            Grid.SetColumn(about, 5);
+
+            var rightButtons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            rightButtons.Children.Add(_settingsButton);
+            rightButtons.Children.Add(about);
+            headerLayout.Children.Add(rightButtons);
+            Grid.SetColumn(rightButtons, 5);
 
             header.Child = headerLayout;
             root.Children.Add(header);
+
+            SizeChanged += (sender, args) =>
+            {
+                double w = args.NewSize.Width;
+                bool compact = w < 860;
+                bool ultraCompact = w < 720;
+                _tagline.IsVisible = w >= 1150;
+                speedLabel.IsVisible = w >= 980;
+                _speedBox.IsVisible = w >= 980;
+                about.IsVisible = w >= 860;
+
+                _studioTab.Width = ultraCompact ? 80 : (compact ? 96 : 128);
+                _labTab.Width = ultraCompact ? 80 : (compact ? 96 : 128);
+                _i8086Tab.Width = ultraCompact ? 56 : (compact ? 70 : 92);
+                _x64Tab.Width = ultraCompact ? 48 : (compact ? 60 : 78);
+
+                _labTab.Text = ultraCompact ? "Лаб" : "Лаборатория";
+                _fileButton.Width = ultraCompact ? 68 : 82;
+                _fileButton.Margin = ultraCompact ? new Thickness(8, 0, 0, 0) : new Thickness(16, 0, 0, 0);
+            };
 
             // ------------------------------------------------------------------ workspaces
 

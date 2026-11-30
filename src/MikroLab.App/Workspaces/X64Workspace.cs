@@ -85,7 +85,7 @@ namespace MikroLab.App.Workspaces
                 ForeColor = AppTheme.Text,
                 BorderStyle = BorderStyle.None,
                 Font = AppTheme.MonoSmall,
-                ScrollBars = ScrollBars.None,
+                ScrollBars = ScrollBars.Both,
                 WordWrap = false
             };
 
@@ -123,22 +123,22 @@ namespace MikroLab.App.Workspaces
 
         private void ApplySplitterDistance()
         {
-            if (_split == null || _split.Width < 700)
+            if (_split == null || _split.Width < 200)
                 return;
 
-            int left = 200;
-            int right = 300;
-            if (_split.Panel1MinSize != left)
-                _split.Panel1MinSize = left;
-            if (_split.Panel2MinSize != right)
-                _split.Panel2MinSize = right;
+            int minLeft = Math.Min(120, _split.Width / 3);
+            int minRight = Math.Min(160, _split.Width / 3);
+            if (_split.Panel1MinSize != minLeft)
+                _split.Panel1MinSize = minLeft;
+            if (_split.Panel2MinSize != minRight)
+                _split.Panel2MinSize = minRight;
 
-            int desired = Math.Min(680, _split.Width - right);
-            if (desired < left)
-                desired = left;
-            if (_split.Width - desired < right)
-                return;
-            if (Math.Abs(_split.SplitterDistance - desired) > 8)
+            int right = Math.Max(minRight, Math.Min(340, (int)(_split.Width * 0.45)));
+            int desired = Math.Max(minLeft, _split.Width - right);
+            if (desired > _split.Width - minRight)
+                desired = _split.Width - minRight;
+
+            if (Math.Abs(_split.SplitterDistance - desired) > 4)
                 _split.SplitterDistance = desired;
         }
 
@@ -146,7 +146,17 @@ namespace MikroLab.App.Workspaces
 
         private Control BuildToolbar()
         {
-            var panel = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = AppTheme.Surface };
+            var panel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                BackColor = AppTheme.Surface,
+                Padding = new Padding(12, 9, 12, 3),
+                Margin = new Padding(0)
+            };
 
             UiButton Make(string text, Action action, int width = 96)
             {
@@ -157,7 +167,7 @@ namespace MikroLab.App.Workspaces
                     Width = width,
                     Height = 30,
                     Font = AppTheme.SmallFont,
-                    Location = new Point(0, 0)
+                    Margin = new Padding(0, 0, 8, 6)
                 };
                 button.Click += (sender, args) => action();
                 return button;
@@ -173,15 +183,6 @@ namespace MikroLab.App.Workspaces
             UiButton code = Make("Код → мнемоника", ShowMachineCode, 128);
             UiButton point = Make("Точка", ToggleCaretBreakpoint, 68);
 
-            int x = 12;
-            foreach (UiButton button in new[] { open, save, assemble, run, step, reset, disasm, code, point })
-            {
-                button.Location = new Point(x, 9);
-                x += button.Width + 8;
-            }
-
-            _statusLabel.Location = new Point(x + 8, 16);
-
             panel.Controls.Add(open);
             panel.Controls.Add(save);
             panel.Controls.Add(assemble);
@@ -191,6 +192,7 @@ namespace MikroLab.App.Workspaces
             panel.Controls.Add(disasm);
             panel.Controls.Add(code);
             panel.Controls.Add(point);
+            _statusLabel.Margin = new Padding(8, 7, 0, 0);
             panel.Controls.Add(_statusLabel);
             return panel;
         }
@@ -536,7 +538,7 @@ message: db      'RAX = ', '$'
             string path = _files.OpenFile(new FileDialogRequest
             {
                 Title = "Открыть программу x86-64",
-                Filter = "Исходный текст (*.asm)|*.asm;*.ASM;Все файлы (*.*)|*.*",
+                Filter = "Исходный текст (*.asm)|*.asm;*.ASM|Все файлы (*.*)|*.*",
                 CheckFileExists = true
             });
 

@@ -323,6 +323,42 @@ namespace MikroLab.Studio.Workspaces
             Grid.SetColumn(left, 1);
             root.Children.Add(memoryCard);
             Grid.SetColumn(memoryCard, 2);
+
+            root.SizeChanged += (sender, args) =>
+            {
+                double width = args.NewSize.Width;
+                if (width <= 0) return;
+
+                if (width >= 1200)
+                {
+                    root.ColumnDefinitions[0].Width = new GridLength(320);
+                    root.ColumnDefinitions[2].Width = new GridLength(480);
+                    memoryCard.IsVisible = true;
+                    inspectorCard.IsVisible = true;
+                }
+                else if (width >= 900)
+                {
+                    root.ColumnDefinitions[0].Width = new GridLength(270);
+                    root.ColumnDefinitions[2].Width = new GridLength(300);
+                    memoryCard.IsVisible = true;
+                    inspectorCard.IsVisible = true;
+                }
+                else if (width >= 660)
+                {
+                    root.ColumnDefinitions[0].Width = new GridLength(240);
+                    root.ColumnDefinitions[2].Width = new GridLength(210);
+                    memoryCard.IsVisible = true;
+                    inspectorCard.IsVisible = true;
+                }
+                else
+                {
+                    root.ColumnDefinitions[0].Width = new GridLength(240);
+                    root.ColumnDefinitions[2].Width = new GridLength(0);
+                    memoryCard.IsVisible = false;
+                    inspectorCard.IsVisible = true;
+                }
+            };
+
             Content = root;
 
             _host.Output += SafeLog;

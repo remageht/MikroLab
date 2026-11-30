@@ -24,6 +24,13 @@ namespace MikroLab.App.Workspaces
         private readonly ExecutionLogPanel _logPanel;
         private readonly Panel _inspectorContent;
         private readonly UiButton[] _inspectorTabs;
+        private readonly TableLayoutPanel _rootLayout;
+        private readonly Control _inspectorCard;
+        private readonly Control _memoryCard;
+        private readonly Label _sampleLabel;
+        private readonly Label _profileLabel;
+        private readonly Control _rightFlow;
+        private int _responsiveWidth = -1;
         private readonly Label _fileLabel;
         private readonly Label _dirtyLabel;
         private readonly Label _cursorLabel;
@@ -57,26 +64,27 @@ namespace MikroLab.App.Workspaces
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 1,
+                RowCount = 2,
                 BackColor = AppTheme.Window,
                 Padding = new Padding(12, 10, 12, 10),
                 Margin = new Padding(0)
             };
+            _rootLayout = root;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 510));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             var left = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 3,
                 BackColor = AppTheme.Window,
                 Margin = new Padding(0, 0, 12, 0),
                 Padding = new Padding(0)
             };
-            left.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 166));
@@ -88,7 +96,7 @@ namespace MikroLab.App.Workspaces
             _btnAssemble = MakeAction("Собрать", UiButtonKind.Secondary, 84, () => AssembleProgram());
             _btnStepBack = MakeAction("Шаг назад", UiButtonKind.Secondary, 96, () => StepBackProgram());
 
-            var actionBar = new CardPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 8, 8, 8) };
+            var actionBar = new CardPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 8, 8, 8), Margin = new Padding(0) };
             var actionLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -119,9 +127,9 @@ namespace MikroLab.App.Workspaces
             leftFlow.Controls.Add(_btnStepBack);
             leftFlow.Controls.Add(_btnReset);
             leftFlow.Controls.Add(MakeSeparator());
-            Label sampleLabel = AppTheme.Label("Пример", AppTheme.TextDim, AppTheme.SmallFont);
-            sampleLabel.Margin = new Padding(4, 10, 6, 0);
-            leftFlow.Controls.Add(sampleLabel);
+            _sampleLabel = AppTheme.Label("Пример", AppTheme.TextDim, AppTheme.SmallFont);
+            _sampleLabel.Margin = new Padding(4, 10, 6, 0);
+            leftFlow.Controls.Add(_sampleLabel);
 
             _sampleBox = new ThemedDropDown
             {
@@ -139,9 +147,9 @@ namespace MikroLab.App.Workspaces
             leftFlow.Controls.Add(_sampleBox);
 
             leftFlow.Controls.Add(MakeSeparator());
-            Label profileLabel = AppTheme.Label("Режим", AppTheme.TextDim, AppTheme.SmallFont);
-            profileLabel.Margin = new Padding(4, 10, 6, 0);
-            leftFlow.Controls.Add(profileLabel);
+            _profileLabel = AppTheme.Label("Режим", AppTheme.TextDim, AppTheme.SmallFont);
+            _profileLabel.Margin = new Padding(4, 10, 6, 0);
+            leftFlow.Controls.Add(_profileLabel);
 
             _profileBox = new ThemedDropDown
             {
@@ -156,7 +164,7 @@ namespace MikroLab.App.Workspaces
             _profileBox.SelectionChanged += OnProfileSelected;
             leftFlow.Controls.Add(_profileBox);
 
-            var rightFlow = new FlowLayoutPanel
+            _rightFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
@@ -166,9 +174,9 @@ namespace MikroLab.App.Workspaces
                 Margin = new Padding(0),
                 Padding = new Padding(0)
             };
-            rightFlow.Controls.Add(MakeSmallButton("Новый", () => NewDocument()));
-            rightFlow.Controls.Add(MakeSmallButton("Открыть", () => OpenDocument()));
-            rightFlow.Controls.Add(MakeSmallButton("Сохранить", () => SaveDocument()));
+            _rightFlow.Controls.Add(MakeSmallButton("Новый", () => NewDocument()));
+            _rightFlow.Controls.Add(MakeSmallButton("Открыть", () => OpenDocument()));
+            _rightFlow.Controls.Add(MakeSmallButton("Сохранить", () => SaveDocument()));
 
             var debugFlow = new FlowLayoutPanel
             {
@@ -186,7 +194,7 @@ namespace MikroLab.App.Workspaces
             debugFlow.Controls.Add(MakeSmallButton("Очистить", () => { _host.ClearExecutionLog(); if (_logPanel != null) _logPanel.RefreshLog(_host.ExecutionLog, true); }));
 
             actionLayout.Controls.Add(leftFlow, 0, 0);
-            actionLayout.Controls.Add(rightFlow, 1, 0);
+            actionLayout.Controls.Add(_rightFlow, 1, 0);
             actionLayout.Controls.Add(debugFlow, 0, 1);
             actionLayout.SetColumnSpan(debugFlow, 2);
             actionBar.Controls.Add(actionLayout);
@@ -248,14 +256,14 @@ namespace MikroLab.App.Workspaces
             };
             outputCard.Controls.Add(_output);
 
-            left.Controls.Add(actionBar, 0, 0);
-            left.Controls.Add(editorHeader, 0, 1);
-            left.Controls.Add(editorCard, 0, 2);
-            left.Controls.Add(outputCard, 0, 3);
+            left.Controls.Add(editorHeader, 0, 0);
+            left.Controls.Add(editorCard, 0, 1);
+            left.Controls.Add(outputCard, 0, 2);
 
             // ---------------------------------------------------------- memory panel (always visible, on the right)
 
             var memoryCard = new CardPanel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+            _memoryCard = memoryCard;
             var memoryLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -290,6 +298,7 @@ namespace MikroLab.App.Workspaces
             // ---------------------------------------------------------- inspector (on the left)
 
             var inspector = new CardPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
+            _inspectorCard = inspector;
             var inspectorLayout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -396,10 +405,14 @@ namespace MikroLab.App.Workspaces
             inspectorLayout.Controls.Add(_inspectorContent, 0, 2);
             inspector.Controls.Add(inspectorLayout);
 
-            root.Controls.Add(inspector, 0, 0);
-            root.Controls.Add(left, 1, 0);
-            root.Controls.Add(memoryCard, 2, 0);
+            root.Controls.Add(actionBar, 0, 0);
+            root.SetColumnSpan(actionBar, 3);
+            root.Controls.Add(inspector, 0, 1);
+            root.Controls.Add(left, 1, 1);
+            root.Controls.Add(memoryCard, 2, 1);
             Controls.Add(root);
+
+            Resize += (sender, args) => ApplyResponsiveLayout();
 
             _host.Output += SafeLog;
             _host.CpuProfileChanged += profile =>
@@ -413,6 +426,56 @@ namespace MikroLab.App.Workspaces
             SelectInspector(0);
             LoadSample(0, false);
             UpdateButtons();
+            ApplyResponsiveLayout();
+        }
+
+        /// <summary>
+        /// Keeps the studio usable when the window is narrowed for two-window
+        /// work: adjusts inspector and memory panel widths dynamically so that
+        /// memory (with auto 16/8/4 hex columns) and inspector stay visible
+        /// without crushing the code editor.
+        /// </summary>
+        private void ApplyResponsiveLayout()
+        {
+            if (_rootLayout == null || _memoryCard == null || _inspectorCard == null)
+                return;
+
+            int width = Width;
+            if (width <= 0 || width == _responsiveWidth)
+                return;
+            _responsiveWidth = width;
+
+            bool showMemory = width >= 660;
+            _memoryCard.Visible = showMemory;
+
+            if (width >= 1200)
+            {
+                _rootLayout.ColumnStyles[0].Width = 320;
+                _rootLayout.ColumnStyles[2].Width = 480;
+            }
+            else if (width >= 900)
+            {
+                _rootLayout.ColumnStyles[0].Width = 270;
+                _rootLayout.ColumnStyles[2].Width = 300;
+            }
+            else if (width >= 660)
+            {
+                _rootLayout.ColumnStyles[0].Width = 240;
+                _rootLayout.ColumnStyles[2].Width = 210;
+            }
+            else
+            {
+                _rootLayout.ColumnStyles[0].Width = 240;
+                _rootLayout.ColumnStyles[2].Width = 0;
+            }
+
+            _inspectorCard.Visible = true;
+
+            bool showSample = width >= 1050;
+            _sampleLabel.Visible = showSample;
+            _sampleBox.Visible = showSample;
+            _profileLabel.Visible = showSample;
+            _profileBox.Visible = showSample;
         }
 
         public CodeEditor Editor => _editor;

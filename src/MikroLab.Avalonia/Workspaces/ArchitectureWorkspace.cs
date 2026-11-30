@@ -94,6 +94,13 @@ namespace MikroLab.Studio.Workspaces
                 ColumnSpacing = 12,
                 Margin = new Thickness(12, 10, 12, 10)
             };
+            root.SizeChanged += (sender, args) =>
+            {
+                double w = args.NewSize.Width;
+                if (w <= 0) return;
+                double rightWidth = w >= 1200 ? 560 : (w >= 900 ? 440 : Math.Max(260, w * 0.45));
+                root.ColumnDefinitions[1].Width = new GridLength(rightWidth);
+            };
 
             var left = new Grid
             {
@@ -152,7 +159,7 @@ namespace MikroLab.Studio.Workspaces
 
         private TextBox MakeReadOnlyBox()
         {
-            return new TextBox
+            var box = new TextBox
             {
                 IsReadOnly = true,
                 AcceptsReturn = true,
@@ -163,6 +170,8 @@ namespace MikroLab.Studio.Workspaces
                 FontSize = AppTheme.MonoSize,
                 TextWrapping = TextWrapping.NoWrap
             };
+            ScrollViewer.SetHorizontalScrollBarVisibility(box, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+            return box;
         }
 
         private UiButton MakeButton(string text, Action action)
@@ -582,7 +591,7 @@ T2:     db      0, 0, '$'
             string path = await _files.OpenFileAsync(new FileDialogRequest
             {
                 Title = "Открыть программу",
-                Filter = "Исходный текст (*.asm)|*.asm;*.ASM;Все файлы (*.*)|*.*",
+                Filter = "Исходный текст (*.asm)|*.asm;*.ASM|Все файлы (*.*)|*.*",
                 CheckFileExists = true
             });
 

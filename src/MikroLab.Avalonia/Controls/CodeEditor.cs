@@ -19,7 +19,7 @@ namespace MikroLab.Studio.Controls
     {
         private const double GutterWidth = 56;
         private const double TextLeft = GutterWidth + 12;
-        private const double LineHeight = 21;
+        private double LineHeight => Math.Round(21 * _fontScale);
         private const double TopPadding = 6;
         private const double RightPadding = 14;
 
@@ -94,6 +94,8 @@ namespace MikroLab.Studio.Controls
         public void SetFontScale(int percent)
         {
             _fontScale = Math.Max(0.7, Math.Min(1.8, percent / 100.0));
+            MeasureCharacter();
+            InvalidateVisual();
         }
 
         public string Code
@@ -692,7 +694,7 @@ namespace MikroLab.Studio.Controls
             DrawScrollbar(context, width, height);
         }
 
-        private static void DrawTriangle(DrawingContext context, IBrush brush, double y)
+        private void DrawTriangle(DrawingContext context, IBrush brush, double y)
         {
             var geometry = new StreamGeometry();
             using (StreamGeometryContext geometryContext = geometry.Open())

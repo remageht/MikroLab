@@ -98,7 +98,7 @@ namespace MikroLab.Studio.Controls
         private void RecomputeColumns()
         {
             _charWidth = Math.Max(6, AppTheme.MakeText("00", AppTheme.MonoFace,
-                AppTheme.MonoSmallSize, AppTheme.Brush(AppTheme.Text)).Width);
+                AppTheme.MonoSmallSize, AppTheme.Brush(AppTheme.Text)).Width / 2.0);
 
             int available = Math.Max(120, (int)(Bounds.Width - ScrollWidth - 16));
             int chosen = 4;
