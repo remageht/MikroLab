@@ -22,6 +22,7 @@ namespace MikroLab.Tests
             failures += Run("StudioIntegrationTests", StudioIntegrationTests.RunAll);
             failures += Run("KeyboardTests", KeyboardTests.RunAll);
             failures += Run("LabTests", LabTests.RunAll);
+            failures += Run("MemorySearchTests", MemorySearchTests.RunAll);
             failures += Run("RotationTests", RotationTests.RunAll);
             failures += Run("BreakpointTests", BreakpointTests.RunAll);
             failures += Run("I8086Tests", I8086Tests.RunAll);

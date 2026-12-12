@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MikroLab.Core.Machine;
+using MikroLab.Presentation;
 using MikroLab.Studio.Dialogs;
 
 namespace MikroLab.Studio.Controls
@@ -30,6 +31,8 @@ namespace MikroLab.Studio.Controls
         private int _columns = 16;
         private double _charWidth = 8;
         private int _nibbleHigh = -1;
+        private int _highlightStart = -1;
+        private int _highlightLength;
         private bool _draggingScroll;
         private Rect _scrollTrack;
         private Rect _scrollThumb;
@@ -56,6 +59,7 @@ namespace MikroLab.Studio.Controls
 
         public ushort TopAddress => (ushort)(_topRow * _columns);
         public ushort SelectedAddress => _selectedAddress >= 0 ? (ushort)_selectedAddress : (ushort)0;
+        public int RawSelectedAddress => _selectedAddress;
         public int TotalRows => 65536 / _columns;
         public int TopRow => _topRow;
         public int VisibleRows => Math.Max(1, (int)((Bounds.Height - HeaderHeight) / RowHeight));
@@ -89,6 +93,15 @@ namespace MikroLab.Studio.Controls
             _topRow = AlignDown(address) / _columns;
             InvalidateVisual();
         }
+
+        public void SetSearchHighlight(int start, int length)
+        {
+            _highlightStart = length > 0 && start >= 0 ? start : -1;
+            _highlightLength = length > 0 ? length : 0;
+            InvalidateVisual();
+        }
+
+        public void ClearSearchHighlight() => SetSearchHighlight(-1, 0);
 
         private ushort AlignDown(ushort address)
         {
@@ -337,6 +350,14 @@ namespace MikroLab.Studio.Controls
                     if (address == _pc) color = AppTheme.Amber;
                     if (address == _selectedAddress) color = AppTheme.Text;
 
+                    if (_highlightStart >= 0 && address >= _highlightStart &&
+                        address < _highlightStart + _highlightLength)
+                    {
+                        context.DrawRectangle(AppTheme.Brush(Color.FromRgb(74, 58, 24)), null,
+                            new Rect(bytesX + i * _charWidth * 3 - 2, y + 1,
+                                _charWidth * 2 + 3, RowHeight - 2));
+                    }
+
                     AppTheme.DrawText(context, value.ToString("X2"),
                         new Point(bytesX + i * _charWidth * 3, y + 2),
                         AppTheme.MonoSmallSize, AppTheme.Brush(color));
@@ -387,6 +408,8 @@ namespace MikroLab.Studio.Controls
         private readonly HexViewer _hex;
         private readonly TextBox _addressBox;
         private readonly ToggleSwitch _followPc;
+        private readonly TextBox _searchBox;
+        private readonly TextBlock _searchStatus;
 
         private MachineSnapshot _snapshot;
 
@@ -394,7 +417,7 @@ namespace MikroLab.Studio.Controls
         {
             var grid = new Grid
             {
-                RowDefinitions = RowDefinitions.Parse("78,32,*"),
+                RowDefinitions = RowDefinitions.Parse("78,32,34,*"),
                 Background = AppTheme.Brush(AppTheme.Surface)
             };
 
@@ -492,6 +515,67 @@ namespace MikroLab.Studio.Controls
             grid.Children.Add(jumpBar);
             Grid.SetRow(jumpBar, 1);
 
+            var searchBar = new Grid
+            {
+                ColumnDefinitions = ColumnDefinitions.Parse("Auto,Auto,Auto,*"),
+                Margin = new Thickness(12, 2, 12, 4)
+            };
+            var searchLabel = AppTheme.Label("Поиск", AppTheme.TextMuted, AppTheme.SmallSize);
+            searchLabel.VerticalAlignment = VerticalAlignment.Center;
+            searchBar.Children.Add(searchLabel);
+
+            _searchBox = new TextBox
+            {
+                Width = 150,
+                Height = 26,
+                Margin = new Thickness(8, 0, 0, 0),
+                Background = AppTheme.Brush(AppTheme.EditorBackground),
+                Foreground = AppTheme.Brush(AppTheme.Text),
+                BorderBrush = AppTheme.Brush(AppTheme.Border),
+                BorderThickness = new Thickness(1),
+                FontFamily = AppTheme.MonoFamily,
+                FontSize = AppTheme.MonoSmallSize,
+                Padding = new Thickness(6, 3),
+                VerticalAlignment = VerticalAlignment.Center,
+                PlaceholderText = "3E 90 D3 FB"
+            };
+            _searchBox.KeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Enter)
+                {
+                    FindNextSearch();
+                    args.Handled = true;
+                }
+            };
+            ToolTip.SetTip(_searchBox, "HEX-байты через пробел, например 3E 90 D3 FB");
+            searchBar.Children.Add(_searchBox);
+            Grid.SetColumn(_searchBox, 1);
+
+            var findNext = new UiButton
+            {
+                Text = "Найти далее",
+                Kind = UiButtonKind.Subtle,
+                Width = 110,
+                Height = 26,
+                Margin = new Thickness(8, 0, 0, 0),
+                FontSize = AppTheme.SmallSize,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            findNext.Click += FindNextSearch;
+            ToolTip.SetTip(findNext, "Найти следующее вхождение (поиск идёт по кругу)");
+            searchBar.Children.Add(findNext);
+            Grid.SetColumn(findNext, 2);
+
+            _searchStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallSize);
+            _searchStatus.VerticalAlignment = VerticalAlignment.Center;
+            _searchStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+            _searchStatus.Margin = new Thickness(8, 0, 0, 0);
+            searchBar.Children.Add(_searchStatus);
+            Grid.SetColumn(_searchStatus, 3);
+
+            grid.Children.Add(searchBar);
+            Grid.SetRow(searchBar, 2);
+
             _hex = new HexViewer();
             _hex.ByteEditRequested += (address, value) =>
             {
@@ -499,7 +583,7 @@ namespace MikroLab.Studio.Controls
                 ByteWriteRequested?.Invoke(address, value);
             };
             grid.Children.Add(_hex);
-            Grid.SetRow(_hex, 2);
+            Grid.SetRow(_hex, 3);
 
             Content = grid;
         }
@@ -530,6 +614,7 @@ namespace MikroLab.Studio.Controls
         public void SetAddress(ushort address)
         {
             _addressBox.Text = address.ToString("X4");
+            _hex.ClearSearchHighlight();
             _hex.GoTo(address);
         }
 
@@ -543,8 +628,43 @@ namespace MikroLab.Studio.Controls
             string text = (_addressBox.Text ?? string.Empty).Trim().TrimEnd('h', 'H');
             if (ushort.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort address))
             {
+                _hex.ClearSearchHighlight();
                 _hex.GoTo(address);
             }
+        }
+
+        private void FindNextSearch()
+        {
+            if (!MemorySearch.TryParseHexPattern(_searchBox.Text, out byte[] pattern))
+            {
+                _searchStatus.Foreground = AppTheme.Brush(AppTheme.Red);
+                _searchStatus.Text = "Некорректный HEX-шаблон";
+                return;
+            }
+
+            byte[] memory = _snapshot?.Memory;
+            if (memory == null)
+            {
+                _searchStatus.Foreground = AppTheme.Brush(AppTheme.Red);
+                _searchStatus.Text = "Память недоступна";
+                return;
+            }
+
+            int from = _hex.RawSelectedAddress;
+            int found = MemorySearch.FindNext(memory, pattern, from);
+            if (found < 0)
+            {
+                _hex.ClearSearchHighlight();
+                _searchStatus.Foreground = AppTheme.Brush(AppTheme.Amber);
+                _searchStatus.Text = "Не найдено: " + _searchBox.Text.Trim();
+                return;
+            }
+
+            _hex.SetSearchHighlight(found, pattern.Length);
+            _hex.GoTo((ushort)found);
+            _searchStatus.Foreground = AppTheme.Brush(AppTheme.Green);
+            _searchStatus.Text = "Найдено: " + found.ToString("X4") + "h" +
+                (from >= 0 && found <= from ? " (с начала)" : string.Empty);
         }
     }
 }

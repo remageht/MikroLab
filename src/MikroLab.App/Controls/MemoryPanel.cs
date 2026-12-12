@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using MikroLab.Core.Machine;
+using MikroLab.Presentation;
 
 namespace MikroLab.App.Controls
 {
@@ -27,6 +28,8 @@ namespace MikroLab.App.Controls
         private int _charWidth = 8;
         private bool _updatingScroll;
         private int _nibbleHigh = -1;
+        private int _highlightStart = -1;
+        private int _highlightLength;
 
         public event Action<ushort, byte> ByteEditRequested;
         public event Action<ushort, byte> CellSelected;
@@ -43,9 +46,12 @@ namespace MikroLab.App.Controls
 
         public ushort TopAddress => _topAddress;
         public ushort SelectedAddress => _selectedAddress >= 0 ? (ushort)_selectedAddress : (ushort)0;
+        public int RawSelectedAddress => _selectedAddress;
         public byte SelectedByte => GetByte(SelectedAddress);
 
         public byte GetByte(ushort address) => _memory != null && address < _memory.Length ? _memory[address] : (byte)0;
+
+        public byte[] GetMemorySnapshot() => _memory;
 
         public void SetByteLocal(ushort address, byte value)
         {
@@ -119,6 +125,15 @@ namespace MikroLab.App.Controls
             SyncScroll();
             Invalidate();
         }
+
+        public void SetSearchHighlight(int start, int length)
+        {
+            _highlightStart = length > 0 && start >= 0 ? start : -1;
+            _highlightLength = length > 0 ? length : 0;
+            Invalidate();
+        }
+
+        public void ClearSearchHighlight() => SetSearchHighlight(-1, 0);
 
         private ushort AlignDown(ushort address)
         {
@@ -374,6 +389,20 @@ namespace MikroLab.App.Controls
                     if (address == _pc) color = AppTheme.Cyan;
                     if (address == _selectedAddress) color = AppTheme.Amber;
 
+                    if (_highlightStart >= 0 && address >= _highlightStart &&
+                        address < _highlightStart + _highlightLength)
+                    {
+                        using (var highlightBrush = new SolidBrush(Color.FromArgb(74, 58, 24)))
+                        {
+                            graphics.FillRectangle(
+                                highlightBrush,
+                                bytesX + i * _charWidth * 3 - 2,
+                                y + 1,
+                                _charWidth * 2 + 3,
+                                lineHeight - 2);
+                        }
+                    }
+
                     TextRenderer.DrawText(
                         graphics,
                         value.ToString("X2"),
@@ -431,6 +460,8 @@ namespace MikroLab.App.Controls
         private readonly TextBox _editAddressBox;
         private readonly TextBox _editByteBox;
         private readonly Label _infoLabel;
+        private readonly TextBox _searchBox;
+        private readonly Label _searchStatus;
 
         public event Action<ushort, byte> ByteWriteRequested;
         public event Action ClearMemoryRequested;
@@ -561,6 +592,56 @@ namespace MikroLab.App.Controls
                 jumpBar.Controls.Add(button);
                 jumpX += 48;
             }
+
+            // ---------------- Search Bar (hex pattern) ----------------
+            var searchBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 34,
+                BackColor = AppTheme.Surface,
+                Padding = new Padding(8, 2, 8, 4)
+            };
+
+            Label searchLabel = AppTheme.Label("Поиск:", AppTheme.TextMuted, AppTheme.SmallFont);
+            searchLabel.Location = new Point(8, 10);
+            searchLabel.AutoSize = true;
+            searchBar.Controls.Add(searchLabel);
+
+            _searchBox = new TextBox
+            {
+                Text = string.Empty,
+                Width = 150,
+                BackColor = AppTheme.EditorBackground,
+                ForeColor = AppTheme.Text,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = AppTheme.MonoSmall,
+                Location = new Point(54, 7)
+            };
+            _searchBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter)
+                {
+                    args.SuppressKeyPress = true;
+                    FindNextSearch();
+                }
+            };
+            searchBar.Controls.Add(_searchBox);
+
+            var btnFindNext = new UiButton
+            {
+                Text = "Найти далее",
+                Kind = UiButtonKind.Subtle,
+                Width = 104,
+                Height = 26,
+                Location = new Point(210, 5)
+            };
+            btnFindNext.Click += (sender, args) => FindNextSearch();
+            searchBar.Controls.Add(btnFindNext);
+
+            _searchStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallFont);
+            _searchStatus.Location = new Point(322, 10);
+            _searchStatus.AutoSize = true;
+            searchBar.Controls.Add(_searchStatus);
 
             // ---------------- Bottom Bar (Cell Edit & Clear) ----------------
             var bottomBar = new Panel
@@ -709,6 +790,7 @@ namespace MikroLab.App.Controls
 
             Controls.Add(_hex);
             Controls.Add(bottomBar);
+            Controls.Add(searchBar);
             Controls.Add(jumpBar);
             Controls.Add(topBar);
         }
@@ -787,6 +869,7 @@ namespace MikroLab.App.Controls
         public void SetAddress(ushort address)
         {
             _addressBox.Text = address.ToString("X4");
+            _hex.ClearSearchHighlight();
             _hex.GoTo(address);
         }
 
@@ -801,8 +884,43 @@ namespace MikroLab.App.Controls
             text = text.TrimEnd('h', 'H');
             if (ushort.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort address))
             {
+                _hex.ClearSearchHighlight();
                 _hex.GoTo(address);
             }
+        }
+
+        private void FindNextSearch()
+        {
+            if (!MemorySearch.TryParseHexPattern(_searchBox.Text, out byte[] pattern))
+            {
+                _searchStatus.ForeColor = AppTheme.Red;
+                _searchStatus.Text = "Некорректный HEX-шаблон";
+                return;
+            }
+
+            byte[] memory = _snapshot?.Memory ?? _hex.GetMemorySnapshot();
+            if (memory == null)
+            {
+                _searchStatus.ForeColor = AppTheme.Red;
+                _searchStatus.Text = "Память недоступна";
+                return;
+            }
+
+            int from = _hex.RawSelectedAddress;
+            int found = MemorySearch.FindNext(memory, pattern, from);
+            if (found < 0)
+            {
+                _hex.ClearSearchHighlight();
+                _searchStatus.ForeColor = AppTheme.Amber;
+                _searchStatus.Text = "Не найдено: " + (_searchBox.Text ?? string.Empty).Trim();
+                return;
+            }
+
+            _hex.SetSearchHighlight(found, pattern.Length);
+            _hex.GoTo((ushort)found);
+            _searchStatus.ForeColor = AppTheme.Green;
+            _searchStatus.Text = "Найдено: " + found.ToString("X4") + "h" +
+                (from >= 0 && found <= from ? " (с начала)" : string.Empty);
         }
 
         private bool TryPromptByte(ushort address, byte current, out byte result)
