@@ -28,6 +28,14 @@ namespace MikroLab.App
             0, 0, 100000, 50000, 10000, 1000, 100, 10
         };
 
+        private void ShowVersionManager()
+        {
+            using (var dialog = new VersionManagerDialog())
+            {
+                dialog.ShowDialog(this);
+            }
+        }
+
         private void OnSpeedSelected(int index)
         {
             if (index < 0 || index >= SpeedValues.Length) return;
@@ -82,6 +90,7 @@ namespace MikroLab.App
                 _fileMenu.Items.Add(new ToolStripSeparator());
                 _profileMenuItem = MenuItem("Профиль памяти…", "Ctrl+Shift+P", EditProfile);
                 _fileMenu.Items.Add(_profileMenuItem);
+                _fileMenu.Items.Add(MenuItem("Версии эмулятора…", string.Empty, ShowVersionManager));
                 _fileMenu.Items.Add(new ToolStripSeparator());
                 _fileMenu.Items.Add(MenuItem("Сохранить состояние…", "Ctrl+Shift+S", SaveState));
                 _fileMenu.Items.Add(MenuItem("Загрузить состояние…", "Ctrl+Shift+O", LoadState));
