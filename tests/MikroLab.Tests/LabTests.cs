@@ -30,6 +30,7 @@ namespace MikroLab.Tests
             Test_Lab1_RegisterExpectation();
             Test_Lab1_SurvivesResetWithoutReassemble();
             Test_Lab3_RequiresExtendedProfile();
+            Test_LabProfiles_MatchCatalogMapping();
 
             Console.WriteLine($"  All LabTests PASSED ({_passed} tests).\n");
         }
@@ -78,7 +79,7 @@ namespace MikroLab.Tests
             for (int i = 0; i < 4; i++)
             {
                 LabDefinition lab = LabCatalog.All[i];
-                MachineSnapshot snapshot = RunSample(lab.SampleName);
+                MachineSnapshot snapshot = RunSample(lab.SampleName, LabCatalog.ProfileForNumber(i + 1));
 
                 LabCheckResult result = LabCheck.Evaluate(lab, snapshot);
                 Assert(result.IsDefined, "deterministic lab must define a reference: " + lab.Title);
@@ -225,6 +226,27 @@ namespace MikroLab.Tests
                 "lab 3 must pass under Extended · " + string.Join(" | ", extendedResult.Details));
 
             Pass("lab 3 requires the Extended profile (Legacy lacks ANI/ORI/XRI)");
+        }
+
+        private static void Test_LabProfiles_MatchCatalogMapping()
+        {
+            Assert(LabCatalog.ProfileForNumber(1) == CpuProfile.Legacy, "lab 1 must default to Legacy");
+            Assert(LabCatalog.ProfileForNumber(2) == CpuProfile.Legacy, "lab 2 must default to Legacy");
+            Assert(LabCatalog.ProfileForNumber(3) == CpuProfile.Extended, "lab 3 must default to Extended (ANI/ORI/XRI)");
+            Assert(LabCatalog.ProfileForNumber(4) == CpuProfile.Legacy, "lab 4 must default to Legacy");
+            Assert(LabCatalog.ProfileForNumber(5) == CpuProfile.Extended, "lab 5 must default to Extended");
+            Assert(LabCatalog.ProfileForNumber(6) == CpuProfile.Extended, "lab 6 must default to Extended");
+            Assert(LabCatalog.ProfileForNumber(7) == CpuProfile.Extended, "lab 7 must default to Extended");
+
+            for (int i = 0; i < LabCatalog.All.Length; i++)
+            {
+                Assert(LabCatalog.ProfileFor(LabCatalog.All[i]) == LabCatalog.ProfileForNumber(i + 1),
+                    "ProfileFor must parse the lab number from its label: " + LabCatalog.All[i].Number);
+                Assert(LabCatalog.FindBySampleName(LabCatalog.All[i].SampleName) == LabCatalog.All[i],
+                    "FindBySampleName must resolve every catalog sample");
+            }
+
+            Pass("catalog profile mapping matches lab numbers");
         }
 
         private static SampleProgram FindSample(string name)

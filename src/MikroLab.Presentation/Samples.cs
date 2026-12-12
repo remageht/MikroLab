@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MikroLab.Core.Assembler;
+using MikroLab.Core.Cpu;
 
 namespace MikroLab.Presentation
 {
@@ -174,5 +175,44 @@ namespace MikroLab.Presentation
                 "4. Объясните, почему строки сканируются по одной.",
                 "Матричная клавиатура")
         };
+
+        /// <summary>
+        /// CPU profile a lab runs under by default. Labs 1, 2 and 4 reproduce
+        /// the historical KR580 behaviour (Legacy); lab 3 needs the extended
+        /// instruction set (ANI/ORI/XRI) and labs 5–7 use the full PPI/ADC
+        /// programming model, so they run on Newest (Extended). Single
+        /// source of truth shared by the GUI bench, Studio and the CLI.
+        /// </summary>
+        public static CpuProfile ProfileForNumber(int number)
+        {
+            return number == 1 || number == 2 || number == 4
+                ? CpuProfile.Legacy
+                : CpuProfile.Extended;
+        }
+
+        public static CpuProfile ProfileFor(LabDefinition lab)
+        {
+            if (lab == null) return CpuProfile.Extended;
+
+            string digits = string.Empty;
+            foreach (char c in lab.Number)
+            {
+                if (char.IsDigit(c)) digits += c;
+            }
+
+            return int.TryParse(digits, out int number)
+                ? ProfileForNumber(number)
+                : CpuProfile.Extended;
+        }
+
+        public static LabDefinition FindBySampleName(string sampleName)
+        {
+            foreach (LabDefinition lab in All)
+            {
+                if (string.Equals(lab.SampleName, sampleName, StringComparison.OrdinalIgnoreCase))
+                    return lab;
+            }
+            return null;
+        }
     }
 }

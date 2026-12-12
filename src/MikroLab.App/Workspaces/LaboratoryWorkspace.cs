@@ -480,6 +480,7 @@ namespace MikroLab.App.Workspaces
             _description.SelectionStart = 0;
             _description.SelectionLength = 0;
             _wasHalted = _host.State == RunState.Halted;
+            _host.SwitchCpuProfile(LabCatalog.ProfileFor(lab));
             UpdateCheckSummary(lab);
         }
 

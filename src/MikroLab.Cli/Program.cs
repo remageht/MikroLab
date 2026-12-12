@@ -67,6 +67,8 @@ namespace MikroLab.Cli
                     return DisassembleCommand(args);
                 case "info":
                     return InfoCommand();
+                case "find":
+                    return FindCommand(args);
                 case "step":
                     return StepCommand(args);
                 case "dump":
@@ -258,7 +260,8 @@ namespace MikroLab.Cli
 
             LabDefinition lab = LabCatalog.All[number - 1];
             SampleProgram sample = SampleLibrary.ByName(lab.SampleName);
-            LoadedProgram program = LoadSource(sample.Code, sample.Name, CpuProfile.Extended);
+            CpuProfile profile = GetExplicitProfileOption(args) ?? LabCatalog.ProfileForNumber(number);
+            LoadedProgram program = LoadSource(sample.Code, sample.Name, profile);
             int maxSteps = GetIntOption(args, "--steps", 100000);
 
             int executed = RunUntilHalt(program.Machine, maxSteps);
@@ -266,6 +269,7 @@ namespace MikroLab.Cli
 
             Console.WriteLine();
             Console.WriteLine("Лабораторная работа " + number + ": " + lab.Title);
+            Console.WriteLine("Профиль процессора: " + (profile == CpuProfile.Legacy ? "Legacy" : "Newest"));
             Console.WriteLine(lab.Summary);
             Console.WriteLine();
             PrintState(program.Machine, executed, halted);
@@ -293,6 +297,76 @@ namespace MikroLab.Cli
             }
 
             return check.Passed ? 0 : 1;
+        }
+
+        private static int FindCommand(string[] args)
+        {
+            string path = RequireSource(args, 1);
+
+            var patternParts = new List<string>();
+            for (int i = 2; i < args.Length && !args[i].StartsWith("-", StringComparison.Ordinal); i++)
+            {
+                patternParts.Add(args[i]);
+            }
+
+            if (patternParts.Count == 0 ||
+                !MemorySearch.TryParseHexPattern(string.Join(" ", patternParts), out byte[] pattern))
+            {
+                throw new ArgumentException("Укажите HEX-шаблон в кавычках, например: find program.hex \"3E 90 D3 FB\".");
+            }
+
+            byte[] memory = LoadMemoryImage(path, out _);
+            int start = 0;
+            ushort? selectedStart = GetAddressOption(args, "--start");
+            if (selectedStart.HasValue) start = selectedStart.Value;
+            bool all = HasFlag(args, "--all");
+
+            var matches = new List<int>();
+            int from = start;
+            while (true)
+            {
+                int found = MemorySearch.Find(memory, pattern, from);
+                if (found < 0) break;
+                matches.Add(found);
+                if (!all || matches.Count >= 10000) break;
+                from = found + 1;
+            }
+
+            bool wrapped = false;
+            if (matches.Count == 0 && start > 0)
+            {
+                int found = MemorySearch.Find(memory, pattern, 0);
+                if (found >= 0 && found < start)
+                {
+                    matches.Add(found);
+                    wrapped = true;
+                }
+            }
+
+            if (matches.Count == 0)
+            {
+                Console.WriteLine("Не найдено: " + BitConverter.ToString(pattern).Replace("-", " "));
+                return 1;
+            }
+
+            int printed = Math.Min(matches.Count, 100);
+            for (int i = 0; i < printed; i++)
+            {
+                Console.WriteLine(matches[i].ToString("X4") + "h");
+            }
+            if (matches.Count > printed)
+            {
+                Console.WriteLine("… и ещё " + (matches.Count - printed) + " совпадений");
+            }
+
+            if (wrapped)
+            {
+                Console.WriteLine("(с начала образа)");
+            }
+            Console.WriteLine(matches.Count == 1
+                ? "Найдено: 1 совпадение"
+                : "Найдено: " + matches.Count + " совпадений");
+            return 0;
         }
 
         private static int DisassembleCommand(string[] args)
@@ -842,6 +916,7 @@ namespace MikroLab.Cli
             Console.WriteLine("  run <файл.asm|файл.hex|файл.bin|файл.580|state.json>");
             Console.WriteLine("                            Собрать и выполнить программу");
             Console.WriteLine("  lab <1.." + LabCatalog.All.Length + ">              Выполнить и проверить лабораторную работу");
+            Console.WriteLine("                            Параметры: [--profile legacy|newest] [--steps N]");
             Console.WriteLine("  lab list                  Показать список лабораторных работ");
             Console.WriteLine("  assemble <файл.asm>       Собрать ассемблерный файл в Intel HEX");
             Console.WriteLine("                            Параметры: [-o out.hex] [--listing]");
@@ -852,6 +927,8 @@ namespace MikroLab.Cli
             Console.WriteLine("                            Параметры: [--count N]");
             Console.WriteLine("  dump <файл>               Вывести дамп памяти");
             Console.WriteLine("                            Параметры: [--start XXXX] [--length N]");
+            Console.WriteLine("  find <файл> \"3E 90 …\"       Найти HEX-последовательность в образе памяти");
+            Console.WriteLine("                            Параметры: [--start XXXX] [--all]");
             Console.WriteLine("  hex <файл.hex|файл.bin> -o <файл>");
             Console.WriteLine("                            Конвертировать Intel HEX <-> BIN");
             Console.WriteLine("  state save <файл> -o <файл.json|файл.580> [--steps N]");
@@ -886,9 +963,11 @@ namespace MikroLab.Cli
         {
             Console.WriteLine("Лабораторные работы MikroLab:");
             Console.WriteLine();
-            foreach (LabDefinition lab in LabCatalog.All)
+            for (int i = 0; i < LabCatalog.All.Length; i++)
             {
-                Console.WriteLine("  " + lab.Number + " — " + lab.Title);
+                LabDefinition lab = LabCatalog.All[i];
+                string profile = LabCatalog.ProfileForNumber(i + 1) == CpuProfile.Legacy ? "Legacy" : "Newest";
+                Console.WriteLine("  " + lab.Number + " — " + lab.Title + "  ·  " + profile + " по умолчанию");
                 Console.WriteLine("      " + lab.Summary);
             }
             Console.WriteLine();
@@ -937,10 +1016,13 @@ namespace MikroLab.Cli
             return string.Equals(Path.GetExtension(path), ".580", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static CpuProfile GetProfileOption(string[] args)
+        private static CpuProfile GetProfileOption(string[] args) =>
+            GetExplicitProfileOption(args) ?? CpuProfile.Extended;
+
+        private static CpuProfile? GetExplicitProfileOption(string[] args)
         {
             string text = GetOption(args, "--profile");
-            if (string.IsNullOrEmpty(text)) return CpuProfile.Extended;
+            if (string.IsNullOrEmpty(text)) return null;
 
             if (string.Equals(text, "legacy", StringComparison.OrdinalIgnoreCase))
                 return CpuProfile.Legacy;

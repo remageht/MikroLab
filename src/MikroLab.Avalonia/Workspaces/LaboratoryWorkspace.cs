@@ -407,6 +407,7 @@ namespace MikroLab.Studio.Workspaces
             _labTitle.Text = lab.Number + " · " + lab.Title;
             _description.Text = lab.Summary + "\n\n" + lab.Description;
             _wasHalted = _host.State == RunState.Halted;
+            _host.SwitchCpuProfile(LabCatalog.ProfileFor(lab));
             UpdateCheckSummary(lab);
         }
 

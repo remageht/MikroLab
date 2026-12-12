@@ -608,9 +608,13 @@ namespace MikroLab.App
         private void OpenLabInStudio(string sampleName)
         {
             SampleLibraryLoad(sampleName);
-            // Labs need the full 8080 set (lab 3 uses ANI/ORI/XRI, absent in Legacy).
+            // Each lab runs under its catalog profile (lab 3 needs the full
+            // 8080 set; labs 1, 2, 4 reproduce the legacy board behaviour).
             // Load first so the machine is stopped before the profile switch.
-            _host.SwitchCpuProfile(MikroLab.Core.Cpu.CpuProfile.Extended);
+            LabDefinition lab = LabCatalog.FindBySampleName(sampleName);
+            _host.SwitchCpuProfile(lab != null
+                ? LabCatalog.ProfileFor(lab)
+                : MikroLab.Core.Cpu.CpuProfile.Extended);
             SwitchTo(Workspace.Studio);
             _studio.Output.Log("Открыта лабораторная программа · " + sampleName);
         }

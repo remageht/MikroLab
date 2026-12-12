@@ -577,7 +577,8 @@ Linux и macOS. Полная справка — `MikroLab.Cli --help`.
 ```text
 MikroLab.Cli assemble <source.asm> [-o <out.hex>] [--listing]
 MikroLab.Cli run <source.asm|file.hex|file.bin|file.580|state.json> [--profile legacy|newest] [--steps N] [--max-cycles N] [--run-to XXXX] [--log <file.csv|file.md>] [--trace] [--dump]
-MikroLab.Cli lab <1..7>
+MikroLab.Cli lab <1..7> [--profile legacy|newest]
+MikroLab.Cli find <file> "3E 90 …" [--start XXXX] [--all]
 MikroLab.Cli lab list
 MikroLab.Cli disasm <file> [--start XXXX] [--length N | --count N]
 MikroLab.Cli info
