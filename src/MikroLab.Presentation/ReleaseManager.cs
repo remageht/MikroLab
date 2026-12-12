@@ -317,8 +317,11 @@ namespace MikroLab.Presentation
                             entryStream?.CopyTo(output);
                         }
 
-                        try { File.SetUnixFileMode(target, (UnixFileMode)entry.Mode); }
-                        catch { /* non-Unix host or unsupported mode */ }
+                        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+                        {
+                            try { File.SetUnixFileMode(target, (UnixFileMode)entry.Mode); }
+                            catch { /* unsupported mode from the archive */ }
+                        }
                     }
                 }
             }
