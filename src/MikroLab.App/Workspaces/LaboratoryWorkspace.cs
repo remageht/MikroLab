@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Drawing;
 using System.Windows.Forms;
 using MikroLab.App.Controls;
@@ -50,6 +51,8 @@ namespace MikroLab.App.Workspaces
                 Padding = new Padding(14, 12, 14, 12),
                 Margin = new Padding(0)
             };
+            typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.SetValue(root, true);
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 6));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -393,9 +396,16 @@ namespace MikroLab.App.Workspaces
             {
                 if (!draggingSplitter) return;
                 int width = dragStartWidth + (MousePosition.X - dragStartX);
+                root.SuspendLayout();
                 root.ColumnStyles[0].Width = Math.Max(260, Math.Min(640, width));
+                root.ResumeLayout(false);
+                root.Invalidate(true);
             };
-            labSplitter.MouseUp += (sender, args) => draggingSplitter = false;
+            labSplitter.MouseUp += (sender, args) =>
+            {
+                draggingSplitter = false;
+                root.Refresh();
+            };
             root.Controls.Add(labSplitter, 1, 0);
 
             root.Controls.Add(right, 2, 0);

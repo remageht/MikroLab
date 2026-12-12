@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 using MikroLab.App.Controls;
@@ -79,6 +80,7 @@ namespace MikroLab.App.Workspaces
                 Margin = new Padding(0)
             };
             _rootLayout = root;
+            EnableDoubleBuffering(root);
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 6));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -97,6 +99,7 @@ namespace MikroLab.App.Workspaces
                 Padding = new Padding(0)
             };
             _leftLayout = left;
+            EnableDoubleBuffering(left);
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
@@ -430,7 +433,7 @@ namespace MikroLab.App.Workspaces
             root.Controls.Add(MakeColumnSplitter(
                 () => (int)_rootLayout.ColumnStyles[4].Width,
                 width => { _rootLayout.ColumnStyles[4].Width = width; _memoryCustomWidth = true; _savedMemoryWidth = width; },
-                200, 820, ToggleMemoryCollapsed, invert: true), 3, 1);
+                470, 820, ToggleMemoryCollapsed, invert: true), 3, 1);
             root.Controls.Add(memoryCard, 4, 1);
             Controls.Add(root);
 
@@ -523,10 +526,31 @@ namespace MikroLab.App.Workspaces
                 int delta = MousePosition.X - startX;
                 int width = invert ? startSize - delta : startSize + delta;
                 width = Math.Max(min, Math.Min(max, width));
+                // TableLayoutPanel does not erase transparent-label trails on
+                // its own while widths change mid-drag; force a clean repaint.
+                _rootLayout.SuspendLayout();
                 setWidth(width);
+                _rootLayout.ResumeLayout(false);
+                _rootLayout.Invalidate(true);
             };
-            splitter.MouseUp += (sender, args) => dragging = false;
-            splitter.MouseDoubleClick += (sender, args) => toggleCollapsed();
+            splitter.MouseUp += (sender, args) =>
+            {
+                dragging = false;
+                _rootLayout.Refresh();
+            };
+            splitter.MouseDoubleClick += (sender, args) => { toggleCollapsed(); _rootLayout.Refresh(); };
+            splitter.Paint += (sender, args) =>
+            {
+                int cx = splitter.Width / 2;
+                int cy = splitter.Height / 2;
+                using (var brush = new SolidBrush(AppTheme.TextDim))
+                {
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        args.Graphics.FillRectangle(brush, cx - 1, cy + i * 6 - 1, 2, 2);
+                    }
+                }
+            };
             return splitter;
         }
 
@@ -558,12 +582,38 @@ namespace MikroLab.App.Workspaces
                 int delta = MousePosition.Y - startY;
                 int max = Math.Max(120, _leftLayout.Height - 160);
                 int height = Math.Max(70, Math.Min(max, startHeight - delta));
+                _leftLayout.SuspendLayout();
                 _leftLayout.RowStyles[3].Height = height;
+                _leftLayout.ResumeLayout(false);
+                _leftLayout.Invalidate(true);
                 _savedOutputHeight = height;
             };
-            splitter.MouseUp += (sender, args) => dragging = false;
-            splitter.MouseDoubleClick += (sender, args) => ToggleOutputCollapsed();
+            splitter.MouseUp += (sender, args) =>
+            {
+                dragging = false;
+                _leftLayout.Refresh();
+            };
+            splitter.MouseDoubleClick += (sender, args) => { ToggleOutputCollapsed(); _leftLayout.Refresh(); };
+            splitter.Paint += (sender, args) =>
+            {
+                int cx = splitter.Width / 2;
+                int cy = splitter.Height / 2;
+                using (var brush = new SolidBrush(AppTheme.TextDim))
+                {
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        args.Graphics.FillRectangle(brush, cx + i * 6 - 1, cy - 1, 2, 2);
+                    }
+                }
+            };
             return splitter;
+        }
+
+        private static void EnableDoubleBuffering(Control control)
+        {
+            PropertyInfo property = typeof(Control).GetProperty(
+                "DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+            property?.SetValue(control, true);
         }
 
         private void ToggleInspectorCollapsed()
