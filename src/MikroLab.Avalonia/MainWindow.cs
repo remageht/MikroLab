@@ -309,6 +309,9 @@ namespace MikroLab.Studio
                 bool compact = w < 860;
                 bool ultraCompact = w < 720;
                 _tagline.IsVisible = w >= 1150;
+                brandText.IsVisible = w >= 800;
+                _settingsButton.Text = ultraCompact ? "⚙" : "Настройки";
+                _settingsButton.Width = ultraCompact ? 36 : 100;
                 speedLabel.IsVisible = w >= 980;
                 _speedBox.IsVisible = w >= 980;
                 about.IsVisible = w >= 860;
@@ -882,10 +885,12 @@ namespace MikroLab.Studio
         private void ShowFileMenu()
         {
             var stack = new StackPanel { Spacing = 1 };
+            stack.Children.Add(SectionCaption("ПРОГРАММА"));
             stack.Children.Add(MenuItem("Новый проект…", "Ctrl+N", () => _ = _studio.HostNewAsync()));
             stack.Children.Add(MenuItem("Открыть программу…", "Ctrl+O", () => _ = _studio.HostOpenAsync()));
             stack.Children.Add(MenuItem("Сохранить программу…", "Ctrl+S", () => _ = _studio.HostSaveAsync()));
             stack.Children.Add(MenuSeparator());
+            stack.Children.Add(SectionCaption("ИМПОРТ / ЭКСПОРТ"));
             stack.Children.Add(MenuItem("Импорт Intel HEX…", "Ctrl+I", () => _ = ImportHexAsync()));
             stack.Children.Add(MenuItem("Экспорт Intel HEX…", "Ctrl+E", () => _ = ExportHexAsync()));
             stack.Children.Add(MenuItem("Импорт BIN…", "Ctrl+Alt+I", () => _ = ImportBinaryAsync()));
@@ -893,9 +898,11 @@ namespace MikroLab.Studio
             stack.Children.Add(MenuItem("Импорт .580…", "Ctrl+Shift+I", () => _ = Import580Async()));
             stack.Children.Add(MenuItem("Экспорт .580…", "Ctrl+Shift+E", () => _ = Export580Async()));
             stack.Children.Add(MenuSeparator());
+            stack.Children.Add(SectionCaption("НАСТРОЙКИ"));
             stack.Children.Add(MenuItem("Настройки памяти · " + _host.Profile.Name + "…", "Ctrl+Shift+P", () => _ = EditProfileAsync()));
             stack.Children.Add(MenuItem("Версии эмулятора…", string.Empty, () => _ = VersionManagerDialog.ShowAsync(this)));
             stack.Children.Add(MenuSeparator());
+            stack.Children.Add(SectionCaption("СОСТОЯНИЕ МАШИНЫ"));
             stack.Children.Add(MenuItem("Сохранить состояние…", "Ctrl+Shift+S", () => _ = SaveStateAsync()));
             stack.Children.Add(MenuItem("Загрузить состояние…", "Ctrl+Shift+O", () => _ = LoadStateAsync()));
             stack.Children.Add(MenuSeparator());
@@ -928,6 +935,13 @@ namespace MikroLab.Studio
             }
 
             _filePopup.IsOpen = true;
+        }
+
+        private static TextBlock SectionCaption(string text)
+        {
+            TextBlock caption = AppTheme.Label(text, AppTheme.Accent, AppTheme.SmallSize, true);
+            caption.Margin = new Thickness(10, 7, 10, 2);
+            return caption;
         }
 
         private Control MenuItem(string text, string shortcut, Action action)

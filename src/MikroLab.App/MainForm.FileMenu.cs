@@ -77,10 +77,12 @@ namespace MikroLab.App
                     Renderer = new DarkMenuRenderer()
                 };
 
+                _fileMenu.Items.Add(SectionCaption("ПРОГРАММА"));
                 _fileMenu.Items.Add(MenuItem("Новый проект…", "Ctrl+N", () => _studio.HostNew()));
                 _fileMenu.Items.Add(MenuItem("Открыть программу…", "Ctrl+O", () => _studio.HostOpen()));
                 _fileMenu.Items.Add(MenuItem("Сохранить программу…", "Ctrl+S", () => _studio.HostSave()));
                 _fileMenu.Items.Add(new ToolStripSeparator());
+                _fileMenu.Items.Add(SectionCaption("ИМПОРТ / ЭКСПОРТ"));
                 _fileMenu.Items.Add(MenuItem("Импорт Intel HEX…", "Ctrl+I", ImportHex));
                 _fileMenu.Items.Add(MenuItem("Экспорт Intel HEX…", "Ctrl+E", ExportHex));
                 _fileMenu.Items.Add(MenuItem("Импорт BIN…", "Ctrl+Alt+I", ImportBinary));
@@ -88,10 +90,12 @@ namespace MikroLab.App
                 _fileMenu.Items.Add(MenuItem("Импорт .580…", "Ctrl+Shift+I", Import580));
                 _fileMenu.Items.Add(MenuItem("Экспорт .580…", "Ctrl+Shift+E", Export580));
                 _fileMenu.Items.Add(new ToolStripSeparator());
+                _fileMenu.Items.Add(SectionCaption("НАСТРОЙКИ"));
                 _profileMenuItem = MenuItem("Профиль памяти…", "Ctrl+Shift+P", EditProfile);
                 _fileMenu.Items.Add(_profileMenuItem);
                 _fileMenu.Items.Add(MenuItem("Версии эмулятора…", string.Empty, ShowVersionManager));
                 _fileMenu.Items.Add(new ToolStripSeparator());
+                _fileMenu.Items.Add(SectionCaption("СОСТОЯНИЕ МАШИНЫ"));
                 _fileMenu.Items.Add(MenuItem("Сохранить состояние…", "Ctrl+Shift+S", SaveState));
                 _fileMenu.Items.Add(MenuItem("Загрузить состояние…", "Ctrl+Shift+O", LoadState));
                 _fileMenu.Items.Add(new ToolStripSeparator());
@@ -100,6 +104,18 @@ namespace MikroLab.App
 
             _profileMenuItem.Text = "Настройки памяти · " + _host.Profile.Name + "…";
             _fileMenu.Show(_fileButton, new Point(0, _fileButton.Height + 2));
+        }
+
+        private static ToolStripMenuItem SectionCaption(string text)
+        {
+            return new ToolStripMenuItem(text)
+            {
+                Enabled = false,
+                ForeColor = AppTheme.Accent,
+                Font = AppTheme.SmallBoldFont,
+                Padding = new Padding(8, 6, 8, 2),
+                BackColor = Color.Transparent
+            };
         }
 
         private static ToolStripMenuItem MenuItem(string text, string shortcut, Action action)

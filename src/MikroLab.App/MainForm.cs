@@ -55,6 +55,7 @@ namespace MikroLab.App
         private readonly Label _reasonLabel;
         private readonly Label _workspaceLabel;
         private readonly Label _tagline;
+        private readonly Label _brandLabel;
         private readonly UiButton _aboutButton;
         private readonly UiButton _settingsButton;
         private readonly MikroLabSettings _settings = MikroLabSettings.Load();
@@ -130,7 +131,7 @@ namespace MikroLab.App
                 BackColor = Color.Transparent
             };
 
-            var brand = new Label
+            _brandLabel = new Label
             {
                 Text = "MikroLab",
                 Font = AppTheme.BrandFont,
@@ -272,7 +273,7 @@ namespace MikroLab.App
             _speedBox.SetToolTip("Скорость выполнения: от оригинала до максимума");
 
             _header.Controls.Add(mark);
-            _header.Controls.Add(brand);
+            _header.Controls.Add(_brandLabel);
             _header.Controls.Add(_tagline);
             _header.Controls.Add(_fileButton);
             _header.Controls.Add(_switchBar);
@@ -422,6 +423,7 @@ namespace MikroLab.App
             bool showSpeed = width >= 980;
 
             _tagline.Visible = showTagline;
+            _brandLabel.Visible = width >= 800;
             _aboutButton.Visible = showAbout;
             _speedLabel.Visible = showSpeed;
             _speedBox.Visible = showSpeed;
@@ -434,7 +436,9 @@ namespace MikroLab.App
                 right = _aboutButton.Left - 8;
             }
 
-            int settingsWidth = width < 800 ? 84 : 100;
+            bool ultraSettings = width < 800;
+            _settingsButton.Text = ultraSettings ? "⚙" : "Настройки";
+            int settingsWidth = ultraSettings ? 40 : 100;
             _settingsButton.Width = settingsWidth;
             _settingsButton.Location = new Point(right - settingsWidth, 16);
             right = _settingsButton.Left - 6;
@@ -479,7 +483,7 @@ namespace MikroLab.App
             _x64Tab.Location = new Point(x, 4);
             int barWidth = x + x64Width + 8;
 
-            int left = Math.Max(ultraCompact ? 140 : 170, showTagline ? _tagline.Left + _tagline.PreferredWidth + 14 : 0);
+            int left = Math.Max(ultraCompact ? 72 : 170, showTagline ? _tagline.Left + _tagline.PreferredWidth + 14 : 0);
             int available = Math.Max(barWidth, right - left);
             _switchBar.Width = barWidth;
             _switchBar.Left = left + Math.Max(0, (available - barWidth) / 2);
