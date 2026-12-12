@@ -44,13 +44,14 @@ namespace MikroLab.App.Workspaces
             var root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
+                ColumnCount = 3,
                 RowCount = 1,
                 BackColor = AppTheme.Window,
                 Padding = new Padding(14, 12, 14, 12),
                 Margin = new Padding(0)
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 6));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -369,7 +370,35 @@ namespace MikroLab.App.Workspaces
             right.Controls.Add(rightLayout);
 
             root.Controls.Add(left, 0, 0);
-            root.Controls.Add(right, 1, 0);
+
+            var labSplitter = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppTheme.BorderSoft,
+                Cursor = Cursors.SizeWE,
+                Margin = new Padding(0)
+            };
+            int dragStartX = 0;
+            int dragStartWidth = 0;
+            bool draggingSplitter = false;
+            labSplitter.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                draggingSplitter = true;
+                dragStartX = MousePosition.X;
+                dragStartWidth = (int)root.ColumnStyles[0].Width;
+                labSplitter.Capture = true;
+            };
+            labSplitter.MouseMove += (sender, args) =>
+            {
+                if (!draggingSplitter) return;
+                int width = dragStartWidth + (MousePosition.X - dragStartX);
+                root.ColumnStyles[0].Width = Math.Max(260, Math.Min(640, width));
+            };
+            labSplitter.MouseUp += (sender, args) => draggingSplitter = false;
+            root.Controls.Add(labSplitter, 1, 0);
+
+            root.Controls.Add(right, 2, 0);
             Controls.Add(root);
 
             _labs.SelectedIndex = 0;

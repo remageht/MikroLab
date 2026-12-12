@@ -51,7 +51,7 @@ namespace MikroLab.Studio.Workspaces
 
             var root = new Grid
             {
-                ColumnDefinitions = ColumnDefinitions.Parse("370,*"),
+                ColumnDefinitions = ColumnDefinitions.Parse("370,6,*"),
                 Margin = new Thickness(14, 12, 14, 12)
             };
 
@@ -347,9 +347,20 @@ namespace MikroLab.Studio.Workspaces
             rightLayout.Children.Add(boardScroll);
             Grid.SetRow(boardScroll, 1);
 
+            var labSplitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Columns,
+                ShowsPreview = true,
+                Background = AppTheme.Brush(AppTheme.BorderSoft),
+                Cursor = new Cursor(StandardCursorType.SizeWestEast)
+            };
+            root.Children.Add(labSplitter);
+            Grid.SetColumn(labSplitter, 1);
+            root.ColumnDefinitions[0].MinWidth = 260;
+
             var rightCard = AppTheme.Card(rightLayout, new Thickness(0), AppTheme.Surface);
             root.Children.Add(rightCard);
-            Grid.SetColumn(rightCard, 1);
+            Grid.SetColumn(rightCard, 2);
 
             Content = root;
 

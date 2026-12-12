@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -35,6 +36,16 @@ namespace MikroLab.Studio.Workspaces
         private readonly CallStackPanel _stack;
         private readonly ExecutionLogPanel _logPanel;
         private readonly Grid _inspectorContent;
+        private Grid _rootGrid;
+        private Grid _leftGrid;
+        private bool _inspectorCustomWidth;
+        private bool _memoryCustomWidth;
+        private bool _inspectorCollapsed;
+        private bool _memoryCollapsed;
+        private bool _outputCollapsed;
+        private double _savedInspectorWidth = 320;
+        private double _savedMemoryWidth = 480;
+        private double _savedOutputHeight = 166;
         private readonly UiButton[] _inspectorTabs;
         private readonly TextBlock _fileLabel;
         private readonly TextBlock _dirtyLabel;
@@ -65,15 +76,20 @@ namespace MikroLab.Studio.Workspaces
 
             var root = new Grid
             {
-                ColumnDefinitions = ColumnDefinitions.Parse("360,*,510"),
-                ColumnSpacing = 12,
+                ColumnDefinitions = ColumnDefinitions.Parse("360,6,*,6,510"),
+                ColumnSpacing = 0,
                 Margin = new Thickness(12, 10, 12, 10)
             };
+            _rootGrid = root;
+            root.ColumnDefinitions[0].MinWidth = 240;
+            root.ColumnDefinitions[4].MinWidth = 200;
 
             var left = new Grid
             {
-                RowDefinitions = RowDefinitions.Parse("88,34,*,166")
+                RowDefinitions = RowDefinitions.Parse("88,34,*,6,166")
             };
+            _leftGrid = left;
+            left.RowDefinitions[4].MinHeight = 70;
 
             _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 82, RunProgram);
             _btnPause = MakeAction("Пауза", UiButtonKind.Secondary, 78, PauseProgram);
@@ -214,7 +230,11 @@ namespace MikroLab.Studio.Workspaces
             };
             var outputCard = Card(_output);
             left.Children.Add(outputCard);
-            Grid.SetRow(outputCard, 3);
+            Grid.SetRow(outputCard, 4);
+
+            var outputSplitter = MakeRowSplitter();
+            left.Children.Add(outputSplitter);
+            Grid.SetRow(outputSplitter, 3);
 
             // ---------------------------------------------------------- memory panel (always visible)
 
@@ -319,44 +339,50 @@ namespace MikroLab.Studio.Workspaces
             var inspectorCard = Card(inspectorLayout);
             root.Children.Add(inspectorCard);
             Grid.SetColumn(inspectorCard, 0);
+
+            var inspectorSplitter = MakeColumnSplitter(() => _inspectorCustomWidth = true, ToggleInspectorCollapsed);
+            root.Children.Add(inspectorSplitter);
+            Grid.SetColumn(inspectorSplitter, 1);
+
             root.Children.Add(left);
-            Grid.SetColumn(left, 1);
+            Grid.SetColumn(left, 2);
+
+            var memorySplitter = MakeColumnSplitter(() => _memoryCustomWidth = true, ToggleMemoryCollapsed);
+            root.Children.Add(memorySplitter);
+            Grid.SetColumn(memorySplitter, 3);
+
             root.Children.Add(memoryCard);
-            Grid.SetColumn(memoryCard, 2);
+            Grid.SetColumn(memoryCard, 4);
 
             root.SizeChanged += (sender, args) =>
             {
                 double width = args.NewSize.Width;
                 if (width <= 0) return;
 
-                if (width >= 1200)
+                // Once the user drags a splitter, their width wins over the presets.
+                if (!_inspectorCustomWidth && !_inspectorCollapsed)
                 {
-                    root.ColumnDefinitions[0].Width = new GridLength(320);
-                    root.ColumnDefinitions[2].Width = new GridLength(480);
-                    memoryCard.IsVisible = true;
-                    inspectorCard.IsVisible = true;
+                    root.ColumnDefinitions[0].Width = new GridLength(width >= 1200 ? 320 : width >= 900 ? 270 : 240);
                 }
-                else if (width >= 900)
+
+                if (width >= 660)
                 {
-                    root.ColumnDefinitions[0].Width = new GridLength(270);
-                    root.ColumnDefinitions[2].Width = new GridLength(300);
-                    memoryCard.IsVisible = true;
-                    inspectorCard.IsVisible = true;
-                }
-                else if (width >= 660)
-                {
-                    root.ColumnDefinitions[0].Width = new GridLength(240);
-                    root.ColumnDefinitions[2].Width = new GridLength(210);
-                    memoryCard.IsVisible = true;
-                    inspectorCard.IsVisible = true;
+                    if (!_memoryCustomWidth && !_memoryCollapsed)
+                    {
+                        root.ColumnDefinitions[4].Width = new GridLength(width >= 1200 ? 480 : width >= 900 ? 300 : 210);
+                    }
+                    memoryCard.IsVisible = !_memoryCollapsed;
                 }
                 else
                 {
-                    root.ColumnDefinitions[0].Width = new GridLength(240);
-                    root.ColumnDefinitions[2].Width = new GridLength(0);
+                    if (!_memoryCustomWidth && !_memoryCollapsed)
+                    {
+                        root.ColumnDefinitions[4].Width = new GridLength(0);
+                    }
                     memoryCard.IsVisible = false;
-                    inspectorCard.IsVisible = true;
                 }
+
+                inspectorCard.IsVisible = !_inspectorCollapsed;
             };
 
             Content = root;
@@ -774,6 +800,97 @@ namespace MikroLab.Studio.Workspaces
             if (index < 0) return;
             var target = index == 0 ? MikroLab.Core.Cpu.CpuProfile.Legacy : MikroLab.Core.Cpu.CpuProfile.Extended;
             _host.SwitchCpuProfile(target);
+        }
+
+        // ---------------------------------------------------------- panel splitters
+        // Drag a splitter to resize neighbouring panels; double-click it to
+        // collapse/expand the panel. User-chosen widths are respected by the
+        // responsive SizeChanged handler via the *_CustomWidth flags.
+
+        private GridSplitter MakeColumnSplitter(Action onDragStart, Action toggleCollapsed)
+        {
+            var splitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Columns,
+                ShowsPreview = true,
+                Background = AppTheme.Brush(AppTheme.BorderSoft),
+                Cursor = new Cursor(StandardCursorType.SizeWestEast)
+            };
+            splitter.PointerPressed += (sender, args) => onDragStart();
+            splitter.DoubleTapped += (sender, args) => toggleCollapsed();
+            return splitter;
+        }
+
+        private GridSplitter MakeRowSplitter()
+        {
+            var splitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Rows,
+                ShowsPreview = true,
+                Background = AppTheme.Brush(AppTheme.BorderSoft),
+                Cursor = new Cursor(StandardCursorType.SizeNorthSouth)
+            };
+            splitter.DoubleTapped += (sender, args) => ToggleOutputCollapsed();
+            return splitter;
+        }
+
+        private void ToggleInspectorCollapsed()
+        {
+            ColumnDefinition column = _rootGrid.ColumnDefinitions[0];
+            if (_inspectorCollapsed)
+            {
+                column.MinWidth = 240;
+                column.Width = new GridLength(_savedInspectorWidth);
+                _inspectorCollapsed = false;
+            }
+            else
+            {
+                if (column.Width.IsAbsolute && column.Width.Value > 0)
+                    _savedInspectorWidth = column.Width.Value;
+                column.MinWidth = 0;
+                column.Width = new GridLength(0);
+                _inspectorCollapsed = true;
+                _inspectorCustomWidth = true;
+            }
+        }
+
+        private void ToggleMemoryCollapsed()
+        {
+            ColumnDefinition column = _rootGrid.ColumnDefinitions[4];
+            if (_memoryCollapsed)
+            {
+                column.MinWidth = 200;
+                column.Width = new GridLength(_savedMemoryWidth);
+                _memoryCollapsed = false;
+            }
+            else
+            {
+                if (column.Width.IsAbsolute && column.Width.Value > 0)
+                    _savedMemoryWidth = column.Width.Value;
+                column.MinWidth = 0;
+                column.Width = new GridLength(0);
+                _memoryCollapsed = true;
+                _memoryCustomWidth = true;
+            }
+        }
+
+        private void ToggleOutputCollapsed()
+        {
+            RowDefinition row = _leftGrid.RowDefinitions[4];
+            if (_outputCollapsed)
+            {
+                row.MinHeight = 70;
+                row.Height = new GridLength(_savedOutputHeight);
+                _outputCollapsed = false;
+            }
+            else
+            {
+                if (row.Height.IsAbsolute && row.Height.Value > 0)
+                    _savedOutputHeight = row.Height.Value;
+                row.MinHeight = 0;
+                row.Height = new GridLength(0);
+                _outputCollapsed = true;
+            }
         }
 
         private void SelectInspector(int index)

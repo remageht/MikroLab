@@ -31,6 +31,15 @@ namespace MikroLab.App.Workspaces
         private readonly Label _profileLabel;
         private readonly Control _rightFlow;
         private int _responsiveWidth = -1;
+        private TableLayoutPanel _leftLayout;
+        private bool _inspectorCustomWidth;
+        private bool _memoryCustomWidth;
+        private bool _inspectorCollapsed;
+        private bool _memoryCollapsed;
+        private bool _outputCollapsed;
+        private float _savedInspectorWidth = 320f;
+        private float _savedMemoryWidth = 480f;
+        private float _savedOutputHeight = 166f;
         private readonly Label _fileLabel;
         private readonly Label _dirtyLabel;
         private readonly Label _cursorLabel;
@@ -63,7 +72,7 @@ namespace MikroLab.App.Workspaces
             var root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
+                ColumnCount = 5,
                 RowCount = 2,
                 BackColor = AppTheme.Window,
                 Padding = new Padding(12, 10, 12, 10),
@@ -71,7 +80,9 @@ namespace MikroLab.App.Workspaces
             };
             _rootLayout = root;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 6));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 6));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 510));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -80,13 +91,15 @@ namespace MikroLab.App.Workspaces
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 3,
+                RowCount = 4,
                 BackColor = AppTheme.Window,
                 Margin = new Padding(0, 0, 12, 0),
                 Padding = new Padding(0)
             };
+            _leftLayout = left;
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            left.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 166));
 
             _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 82, () => RunProgram());
@@ -258,7 +271,8 @@ namespace MikroLab.App.Workspaces
 
             left.Controls.Add(editorHeader, 0, 0);
             left.Controls.Add(editorCard, 0, 1);
-            left.Controls.Add(outputCard, 0, 2);
+            left.Controls.Add(MakeRowSplitter(), 0, 2);
+            left.Controls.Add(outputCard, 0, 3);
 
             // ---------------------------------------------------------- memory panel (always visible, on the right)
 
@@ -406,10 +420,18 @@ namespace MikroLab.App.Workspaces
             inspector.Controls.Add(inspectorLayout);
 
             root.Controls.Add(actionBar, 0, 0);
-            root.SetColumnSpan(actionBar, 3);
+            root.SetColumnSpan(actionBar, 5);
             root.Controls.Add(inspector, 0, 1);
-            root.Controls.Add(left, 1, 1);
-            root.Controls.Add(memoryCard, 2, 1);
+            root.Controls.Add(MakeColumnSplitter(
+                () => (int)_rootLayout.ColumnStyles[0].Width,
+                width => { _rootLayout.ColumnStyles[0].Width = width; _inspectorCustomWidth = true; _savedInspectorWidth = width; },
+                240, 640, ToggleInspectorCollapsed, invert: false), 1, 1);
+            root.Controls.Add(left, 2, 1);
+            root.Controls.Add(MakeColumnSplitter(
+                () => (int)_rootLayout.ColumnStyles[4].Width,
+                width => { _rootLayout.ColumnStyles[4].Width = width; _memoryCustomWidth = true; _savedMemoryWidth = width; },
+                200, 820, ToggleMemoryCollapsed, invert: true), 3, 1);
+            root.Controls.Add(memoryCard, 4, 1);
             Controls.Add(root);
 
             Resize += (sender, args) => ApplyResponsiveLayout();
@@ -445,37 +467,157 @@ namespace MikroLab.App.Workspaces
                 return;
             _responsiveWidth = width;
 
-            bool showMemory = width >= 660;
+            bool showMemory = width >= 660 && !_memoryCollapsed;
             _memoryCard.Visible = showMemory;
 
-            if (width >= 1200)
+            // Once the user drags a splitter, their width wins over the presets.
+            if (!_inspectorCustomWidth && !_inspectorCollapsed)
             {
-                _rootLayout.ColumnStyles[0].Width = 320;
-                _rootLayout.ColumnStyles[2].Width = 480;
+                _rootLayout.ColumnStyles[0].Width = width >= 1200 ? 320 : width >= 900 ? 270 : 240;
             }
-            else if (width >= 900)
+            if (!_memoryCustomWidth && !_memoryCollapsed)
             {
-                _rootLayout.ColumnStyles[0].Width = 270;
-                _rootLayout.ColumnStyles[2].Width = 300;
-            }
-            else if (width >= 660)
-            {
-                _rootLayout.ColumnStyles[0].Width = 240;
-                _rootLayout.ColumnStyles[2].Width = 210;
-            }
-            else
-            {
-                _rootLayout.ColumnStyles[0].Width = 240;
-                _rootLayout.ColumnStyles[2].Width = 0;
+                _rootLayout.ColumnStyles[4].Width =
+                    width >= 1200 ? 480 : width >= 900 ? 300 : width >= 660 ? 210 : 0;
             }
 
-            _inspectorCard.Visible = true;
+            _inspectorCard.Visible = !_inspectorCollapsed;
 
             bool showSample = width >= 1050;
             _sampleLabel.Visible = showSample;
             _sampleBox.Visible = showSample;
             _profileLabel.Visible = showSample;
             _profileBox.Visible = showSample;
+        }
+
+        // ---------------------------------------------------------- panel splitters
+        // Drag a 6px seam to resize neighbouring panels; double-click it to
+        // collapse/expand the panel. Splitter widths chosen by the user are
+        // respected by ApplyResponsiveLayout via the *_CustomWidth flags.
+
+        private Panel MakeColumnSplitter(Func<int> getWidth, Action<int> setWidth, int min, int max, Action toggleCollapsed, bool invert)
+        {
+            var splitter = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppTheme.BorderSoft,
+                Cursor = Cursors.SizeWE,
+                Margin = new Padding(0)
+            };
+
+            int startX = 0;
+            int startSize = 0;
+            bool dragging = false;
+
+            splitter.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                dragging = true;
+                startX = MousePosition.X;
+                startSize = getWidth();
+                splitter.Capture = true;
+            };
+            splitter.MouseMove += (sender, args) =>
+            {
+                if (!dragging) return;
+                int delta = MousePosition.X - startX;
+                int width = invert ? startSize - delta : startSize + delta;
+                width = Math.Max(min, Math.Min(max, width));
+                setWidth(width);
+            };
+            splitter.MouseUp += (sender, args) => dragging = false;
+            splitter.MouseDoubleClick += (sender, args) => toggleCollapsed();
+            return splitter;
+        }
+
+        private Panel MakeRowSplitter()
+        {
+            var splitter = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppTheme.BorderSoft,
+                Cursor = Cursors.SizeNS,
+                Margin = new Padding(0)
+            };
+
+            int startY = 0;
+            int startHeight = 0;
+            bool dragging = false;
+
+            splitter.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                dragging = true;
+                startY = MousePosition.Y;
+                startHeight = (int)_leftLayout.RowStyles[3].Height;
+                splitter.Capture = true;
+            };
+            splitter.MouseMove += (sender, args) =>
+            {
+                if (!dragging) return;
+                int delta = MousePosition.Y - startY;
+                int max = Math.Max(120, _leftLayout.Height - 160);
+                int height = Math.Max(70, Math.Min(max, startHeight - delta));
+                _leftLayout.RowStyles[3].Height = height;
+                _savedOutputHeight = height;
+            };
+            splitter.MouseUp += (sender, args) => dragging = false;
+            splitter.MouseDoubleClick += (sender, args) => ToggleOutputCollapsed();
+            return splitter;
+        }
+
+        private void ToggleInspectorCollapsed()
+        {
+            if (_inspectorCollapsed)
+            {
+                _rootLayout.ColumnStyles[0].Width = _savedInspectorWidth;
+                _inspectorCard.Visible = true;
+                _inspectorCollapsed = false;
+            }
+            else
+            {
+                float current = _rootLayout.ColumnStyles[0].Width;
+                if (current > 0) _savedInspectorWidth = current;
+                _rootLayout.ColumnStyles[0].Width = 0;
+                _inspectorCard.Visible = false;
+                _inspectorCollapsed = true;
+                _inspectorCustomWidth = true;
+            }
+        }
+
+        private void ToggleMemoryCollapsed()
+        {
+            if (_memoryCollapsed)
+            {
+                _rootLayout.ColumnStyles[4].Width = _savedMemoryWidth;
+                if (Width >= 660) _memoryCard.Visible = true;
+                _memoryCollapsed = false;
+            }
+            else
+            {
+                float current = _rootLayout.ColumnStyles[4].Width;
+                if (current > 0) _savedMemoryWidth = current;
+                _rootLayout.ColumnStyles[4].Width = 0;
+                _memoryCard.Visible = false;
+                _memoryCollapsed = true;
+                _memoryCustomWidth = true;
+            }
+        }
+
+        private void ToggleOutputCollapsed()
+        {
+            if (_outputCollapsed)
+            {
+                _leftLayout.RowStyles[3].Height = _savedOutputHeight;
+                _outputCollapsed = false;
+            }
+            else
+            {
+                float current = _leftLayout.RowStyles[3].Height;
+                if (current > 0) _savedOutputHeight = current;
+                _leftLayout.RowStyles[3].Height = 0;
+                _outputCollapsed = true;
+            }
         }
 
         public CodeEditor Editor => _editor;
