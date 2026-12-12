@@ -91,12 +91,12 @@ namespace MikroLab.Studio.Workspaces
             _leftGrid = left;
             left.RowDefinitions[4].MinHeight = 70;
 
-            _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 82, RunProgram);
-            _btnPause = MakeAction("Пауза", UiButtonKind.Secondary, 78, PauseProgram);
-            _btnStep = MakeAction("Шаг", UiButtonKind.Secondary, 72, StepProgram);
-            _btnReset = MakeAction("Сброс", UiButtonKind.Secondary, 86, ResetProgram);
-            _btnAssemble = MakeAction("Собрать", UiButtonKind.Secondary, 84, AssembleProgram);
-            _btnStepBack = MakeAction("Шаг назад", UiButtonKind.Secondary, 96, StepBackProgram);
+            _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 72, RunProgram);
+            _btnPause = MakeAction("Пауза", UiButtonKind.Secondary, 68, PauseProgram);
+            _btnStep = MakeAction("Шаг", UiButtonKind.Secondary, 62, StepProgram);
+            _btnReset = MakeAction("Сброс", UiButtonKind.Secondary, 74, ResetProgram);
+            _btnAssemble = MakeAction("Собрать", UiButtonKind.Secondary, 76, AssembleProgram);
+            _btnStepBack = MakeAction("Шаг назад", UiButtonKind.Secondary, 88, StepBackProgram);
 
             var actionLayout = new Grid
             {
@@ -115,16 +115,23 @@ namespace MikroLab.Studio.Workspaces
             leftFlow.Children.Add(_btnStep);
             leftFlow.Children.Add(_btnStepBack);
             leftFlow.Children.Add(_btnReset);
-            leftFlow.Children.Add(MakeSeparator());
+
+            // Sample/profile selectors live in the second action row so the
+            // run buttons never collide with them on narrow windows.
+            var rightCluster = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
 
             var sampleLabel = AppTheme.Label("Пример", AppTheme.TextDim, AppTheme.SmallSize);
             sampleLabel.VerticalAlignment = VerticalAlignment.Center;
-            sampleLabel.Margin = new Thickness(4, 0, 0, 0);
-            leftFlow.Children.Add(sampleLabel);
+            rightCluster.Children.Add(sampleLabel);
 
             _sampleBox = new ThemedDropDown
             {
-                Width = 214,
+                Width = 180,
                 Height = 30,
                 Placeholder = "Свой код",
                 VerticalAlignment = VerticalAlignment.Center
@@ -134,16 +141,16 @@ namespace MikroLab.Studio.Workspaces
                 _sampleBox.AddItem(sample.Name);
             }
             _sampleBox.SelectionChanged += OnSampleSelected;
-            leftFlow.Children.Add(_sampleBox);
+            rightCluster.Children.Add(_sampleBox);
 
             var profileLabel = AppTheme.Label("Режим:", AppTheme.TextDim, AppTheme.SmallSize);
             profileLabel.VerticalAlignment = VerticalAlignment.Center;
             profileLabel.Margin = new Thickness(4, 0, 2, 0);
-            leftFlow.Children.Add(profileLabel);
+            rightCluster.Children.Add(profileLabel);
 
             _profileBox = new ThemedDropDown
             {
-                Width = 160,
+                Width = 136,
                 Height = 30,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -151,7 +158,7 @@ namespace MikroLab.Studio.Workspaces
             _profileBox.AddItem("Newest (Лаб. 1–7)");
             _profileBox.SelectIndex(_host.CpuProfile == MikroLab.Core.Cpu.CpuProfile.Legacy ? 0 : 1);
             _profileBox.SelectionChanged += OnProfileSelected;
-            leftFlow.Children.Add(_profileBox);
+            rightCluster.Children.Add(_profileBox);
 
             actionLayout.Children.Add(leftFlow);
 
@@ -182,7 +189,10 @@ namespace MikroLab.Studio.Workspaces
             }));
             actionLayout.Children.Add(debugFlow);
             Grid.SetRow(debugFlow, 1);
-            Grid.SetColumnSpan(debugFlow, 2);
+
+            actionLayout.Children.Add(rightCluster);
+            Grid.SetRow(rightCluster, 1);
+            Grid.SetColumn(rightCluster, 1);
 
             var actionBar = Card(actionLayout, new Thickness(8));
             left.Children.Add(actionBar);
@@ -383,6 +393,8 @@ namespace MikroLab.Studio.Workspaces
                 }
 
                 inspectorCard.IsVisible = !_inspectorCollapsed;
+                rightCluster.IsVisible = width >= 1500;
+                rightFlow.IsVisible = width >= 1500;
             };
 
             Content = root;

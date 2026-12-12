@@ -105,12 +105,12 @@ namespace MikroLab.App.Workspaces
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 166));
 
-            _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 82, () => RunProgram());
-            _btnPause = MakeAction("Пауза", UiButtonKind.Secondary, 78, () => PauseProgram());
-            _btnStep = MakeAction("Шаг", UiButtonKind.Secondary, 72, () => StepProgram());
-            _btnReset = MakeAction("Сброс", UiButtonKind.Secondary, 86, () => ResetProgram());
-            _btnAssemble = MakeAction("Собрать", UiButtonKind.Secondary, 84, () => AssembleProgram());
-            _btnStepBack = MakeAction("Шаг назад", UiButtonKind.Secondary, 96, () => StepBackProgram());
+            _btnRun = MakeAction("Пуск", UiButtonKind.Primary, 72, () => RunProgram());
+            _btnPause = MakeAction("Пауза", UiButtonKind.Secondary, 68, () => PauseProgram());
+            _btnStep = MakeAction("Шаг", UiButtonKind.Secondary, 62, () => StepProgram());
+            _btnReset = MakeAction("Сброс", UiButtonKind.Secondary, 74, () => ResetProgram());
+            _btnAssemble = MakeAction("Собрать", UiButtonKind.Secondary, 76, () => AssembleProgram());
+            _btnStepBack = MakeAction("Шаг назад", UiButtonKind.Secondary, 88, () => StepBackProgram());
 
             var actionBar = new CardPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 8, 8, 8), Margin = new Padding(0) };
             var actionLayout = new TableLayoutPanel
@@ -142,14 +142,25 @@ namespace MikroLab.App.Workspaces
             leftFlow.Controls.Add(_btnStep);
             leftFlow.Controls.Add(_btnStepBack);
             leftFlow.Controls.Add(_btnReset);
-            leftFlow.Controls.Add(MakeSeparator());
+            // Sample/profile selectors live in the second action row so the
+            // run buttons never collide with them on narrow windows.
+            var rightFlow2 = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                BackColor = AppTheme.Surface,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
             _sampleLabel = AppTheme.Label("Пример", AppTheme.TextDim, AppTheme.SmallFont);
             _sampleLabel.Margin = new Padding(4, 10, 6, 0);
-            leftFlow.Controls.Add(_sampleLabel);
+            rightFlow2.Controls.Add(_sampleLabel);
 
             _sampleBox = new ThemedDropDown
             {
-                Width = 214,
+                Width = 180,
                 Height = 30,
                 Font = AppTheme.SmallFont,
                 Margin = new Padding(0, 3, 0, 0),
@@ -160,16 +171,15 @@ namespace MikroLab.App.Workspaces
                 _sampleBox.AddItem(sample.Name);
             }
             _sampleBox.SelectionChanged += OnSampleSelected;
-            leftFlow.Controls.Add(_sampleBox);
+            rightFlow2.Controls.Add(_sampleBox);
 
-            leftFlow.Controls.Add(MakeSeparator());
             _profileLabel = AppTheme.Label("Режим", AppTheme.TextDim, AppTheme.SmallFont);
             _profileLabel.Margin = new Padding(4, 10, 6, 0);
-            leftFlow.Controls.Add(_profileLabel);
+            rightFlow2.Controls.Add(_profileLabel);
 
             _profileBox = new ThemedDropDown
             {
-                Width = 160,
+                Width = 136,
                 Height = 30,
                 Font = AppTheme.SmallFont,
                 Margin = new Padding(0, 3, 0, 0)
@@ -178,7 +188,7 @@ namespace MikroLab.App.Workspaces
             _profileBox.AddItem("Newest (Лаб. 1–7)");
             _profileBox.SelectIndex(_host.CpuProfile == MikroLab.Core.Cpu.CpuProfile.Legacy ? 0 : 1);
             _profileBox.SelectionChanged += OnProfileSelected;
-            leftFlow.Controls.Add(_profileBox);
+            rightFlow2.Controls.Add(_profileBox);
 
             _rightFlow = new FlowLayoutPanel
             {
@@ -212,7 +222,7 @@ namespace MikroLab.App.Workspaces
             actionLayout.Controls.Add(leftFlow, 0, 0);
             actionLayout.Controls.Add(_rightFlow, 1, 0);
             actionLayout.Controls.Add(debugFlow, 0, 1);
-            actionLayout.SetColumnSpan(debugFlow, 2);
+            actionLayout.Controls.Add(rightFlow2, 1, 1);
             actionBar.Controls.Add(actionLayout);
 
             var editorHeader = new CardPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 12, 0) };
@@ -486,7 +496,8 @@ namespace MikroLab.App.Workspaces
 
             _inspectorCard.Visible = !_inspectorCollapsed;
 
-            bool showSample = width >= 1050;
+            bool showSample = width >= 1500;
+            if (_rightFlow != null) _rightFlow.Visible = width >= 1500;
             _sampleLabel.Visible = showSample;
             _sampleBox.Visible = showSample;
             _profileLabel.Visible = showSample;
