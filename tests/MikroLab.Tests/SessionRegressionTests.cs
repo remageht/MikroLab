@@ -23,6 +23,7 @@ namespace MikroLab.Tests
             Test_SwitchProfilePreservesMemoryAndRegisters();
             Test_SwitchProfileStopsRunningMachine();
             Test_SwitchProfileHostRestoresEntryPoint();
+            Test_BreakpointResumeSurvivesRepeatedCycles();
             Console.WriteLine("  All SessionRegressionTests PASSED.\n");
         }
 
@@ -249,6 +250,36 @@ namespace MikroLab.Tests
             Assert(host.Machine.Cpu.State.SP == 0x83F0, "SP must use the profile stack pointer");
             Assert(host.State == RunState.Stopped, "host must be stopped after the switch");
             Console.WriteLine("  [PASS] Host profile switch restores the entry point and profile stack");
+        }
+
+        private static void Test_BreakpointResumeSurvivesRepeatedCycles()
+        {
+            // Regression: resuming immediately after a breakpoint stop could
+            // race the worker publishing its exit; StartRun used to drop the
+            // request while _isRunning was still set. Repeat the cycle so a
+            // scheduling hiccup cannot hide the race.
+            for (int cycle = 0; cycle < 25; cycle++)
+            {
+                var machine = new Machine(profile: CpuProfile.Extended);
+                machine.Memory.WriteByte(0x8000, 0x00); // NOP
+                machine.Memory.WriteByte(0x8001, 0x76); // HLT
+                machine.Cpu.State.PC = 0x8000;
+
+                using (var session = new MachineSession(machine))
+                {
+                    session.SetBreakpoints(new ushort[] { 0x8000 });
+                    session.Run();
+                    Assert(WaitUntil(() => session.IsPausedAtBreakpoint, 2000),
+                        "cycle " + cycle + ": breakpoint must stop the first run");
+
+                    session.Run();
+                    Assert(WaitUntil(() => session.State == RunState.Halted, 2000),
+                        "cycle " + cycle + ": resume must execute NOP and reach HLT");
+                    Assert(machine.Cpu.State.PC == 0x8001, "cycle " + cycle + ": PC must advance past NOP");
+                }
+            }
+
+            Console.WriteLine("  [PASS] Breakpoint resume survives repeated cycles (no lost Run)");
         }
 
         private static bool WaitUntil(Func<bool> condition, int timeoutMilliseconds)

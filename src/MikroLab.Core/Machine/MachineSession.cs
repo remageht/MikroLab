@@ -219,6 +219,18 @@ namespace MikroLab.Core.Machine
 
         private void StartRun(bool clearRunTo)
         {
+            // The previous worker may have published a stop (breakpoint, HLT,
+            // manual pause) but not yet cleared _isRunning in its finally
+            // block. Resuming in that window used to be silently dropped,
+            // leaving the machine Paused forever. Wait for the worker to
+            // finish instead; a genuinely running worker keeps the old
+            // no-op behaviour.
+            if (_isRunning && _runThread != Thread.CurrentThread &&
+                (_shouldStop || _machine.State != RunState.Running))
+            {
+                Pause();
+            }
+
             lock (_lock)
             {
                 if (_isRunning) return;
