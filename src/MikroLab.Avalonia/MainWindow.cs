@@ -889,7 +889,7 @@ namespace MikroLab.Studio
             stack.Children.Add(MenuItem("Импорт .580…", "Ctrl+Shift+I", () => _ = Import580Async()));
             stack.Children.Add(MenuItem("Экспорт .580…", "Ctrl+Shift+E", () => _ = Export580Async()));
             stack.Children.Add(MenuSeparator());
-            stack.Children.Add(MenuItem("Профиль · " + _host.Profile.Name + "…", "Ctrl+Shift+P", () => _ = EditProfileAsync()));
+            stack.Children.Add(MenuItem("Настройки памяти · " + _host.Profile.Name + "…", "Ctrl+Shift+P", () => _ = EditProfileAsync()));
             stack.Children.Add(MenuItem("Версии эмулятора…", string.Empty, () => _ = VersionManagerDialog.ShowAsync(this)));
             stack.Children.Add(MenuSeparator());
             stack.Children.Add(MenuItem("Сохранить состояние…", "Ctrl+Shift+S", () => _ = SaveStateAsync()));

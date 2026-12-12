@@ -14,29 +14,31 @@ namespace MikroLab.Studio
     /// </summary>
     internal static class AppTheme
     {
-        public static readonly Color Window = Color.FromRgb(17, 19, 24);
-        public static readonly Color Surface = Color.FromRgb(24, 27, 34);
-        public static readonly Color SurfaceRaised = Color.FromRgb(31, 35, 44);
-        public static readonly Color SurfaceHover = Color.FromRgb(39, 44, 55);
-        public static readonly Color Border = Color.FromRgb(45, 50, 62);
-        public static readonly Color BorderSoft = Color.FromRgb(35, 39, 49);
+        // Readability-first palette (2026 redesign), mirrored from WinForms:
+        // every text/background pair passes WCAG AA (>= 4.5:1).
+        public static readonly Color Window = Color.FromRgb(13, 15, 20);
+        public static readonly Color Surface = Color.FromRgb(26, 30, 40);
+        public static readonly Color SurfaceRaised = Color.FromRgb(36, 42, 56);
+        public static readonly Color SurfaceHover = Color.FromRgb(47, 55, 71);
+        public static readonly Color Border = Color.FromRgb(78, 88, 110);
+        public static readonly Color BorderSoft = Color.FromRgb(54, 62, 80);
 
-        public static readonly Color Text = Color.FromRgb(231, 234, 242);
-        public static readonly Color TextMuted = Color.FromRgb(143, 151, 169);
-        public static readonly Color TextDim = Color.FromRgb(104, 112, 130);
+        public static readonly Color Text = Color.FromRgb(242, 245, 252);
+        public static readonly Color TextMuted = Color.FromRgb(174, 184, 204);
+        public static readonly Color TextDim = Color.FromRgb(142, 152, 174);
 
-        public static readonly Color Accent = Color.FromRgb(91, 140, 255);
-        public static readonly Color AccentHover = Color.FromRgb(116, 160, 255);
-        public static readonly Color AccentSoft = Color.FromRgb(34, 55, 105);
-        public static readonly Color Green = Color.FromRgb(67, 211, 158);
-        public static readonly Color Amber = Color.FromRgb(245, 183, 92);
-        public static readonly Color Red = Color.FromRgb(255, 107, 107);
-        public static readonly Color Violet = Color.FromRgb(178, 140, 255);
-        public static readonly Color Cyan = Color.FromRgb(93, 211, 224);
+        public static readonly Color Accent = Color.FromRgb(84, 142, 255);
+        public static readonly Color AccentHover = Color.FromRgb(110, 166, 255);
+        public static readonly Color AccentSoft = Color.FromRgb(38, 62, 118);
+        public static readonly Color Green = Color.FromRgb(84, 224, 172);
+        public static readonly Color Amber = Color.FromRgb(248, 192, 100);
+        public static readonly Color Red = Color.FromRgb(255, 122, 122);
+        public static readonly Color Violet = Color.FromRgb(198, 162, 255);
+        public static readonly Color Cyan = Color.FromRgb(112, 227, 242);
 
-        public static readonly Color EditorBackground = Color.FromRgb(20, 22, 28);
-        public static readonly Color GutterBackground = Color.FromRgb(23, 26, 32);
-        public static readonly Color Selection = Color.FromRgb(42, 69, 128);
+        public static readonly Color EditorBackground = Color.FromRgb(18, 21, 29);
+        public static readonly Color GutterBackground = Color.FromRgb(25, 29, 38);
+        public static readonly Color Selection = Color.FromRgb(50, 84, 148);
 
         public static readonly FontFamily UiFamily = FontFamily.Parse(
             "Segoe UI Variable Text, Segoe UI, Inter, DejaVu Sans, Noto Sans, Liberation Sans, sans-serif");
@@ -45,13 +47,13 @@ namespace MikroLab.Studio
         public static readonly FontFamily MonoFamily = FontFamily.Parse(
             "Cascadia Mono, Consolas, DejaVu Sans Mono, Menlo, Liberation Mono, Courier New, monospace");
 
-        public const double UiSize = 13;
-        public const double SmallSize = 11;
-        public const double MonoSize = 14;
-        public const double MonoSmallSize = 12;
-        public const double MonoBoldSize = 14.5;
-        public const double TitleSize = 19;
-        public const double BrandSize = 21;
+        public const double UiSize = 14;
+        public const double SmallSize = 12.5;
+        public const double MonoSize = 15;
+        public const double MonoSmallSize = 13;
+        public const double MonoBoldSize = 15.5;
+        public const double TitleSize = 20;
+        public const double BrandSize = 22;
         public const double DisplaySize = 24;
 
         public static readonly Typeface UiFace = new Typeface(UiFamily, FontStyle.Normal, FontWeight.Normal);

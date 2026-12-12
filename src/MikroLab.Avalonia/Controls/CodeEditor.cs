@@ -732,8 +732,8 @@ namespace MikroLab.Studio.Controls
             Apply(NumberRegex, AppTheme.Cyan);
             Apply(MnemonicRegex, AppTheme.Accent);
             Apply(LabelRegex, AppTheme.Amber);
-            Apply(StringRegex, Color.FromRgb(226, 160, 120));
-            Apply(CommentRegex, Color.FromRgb(116, 151, 121));
+            Apply(StringRegex, Color.FromRgb(240, 184, 138));
+            Apply(CommentRegex, Color.FromRgb(150, 190, 155));
 
             return colors;
 
@@ -759,9 +759,9 @@ namespace MikroLab.Studio.Controls
             double thumbTop = trackTop + (trackHeight - thumbHeight) * (_scrollLine / maxLine);
 
             AppTheme.FillRounded(context, new Rect(width - 7, trackTop, 5, trackHeight), 2.5,
-                AppTheme.Brush(Color.FromRgb(28, 31, 39)));
+                AppTheme.Brush(Color.FromRgb(36, 42, 56)));
             AppTheme.FillRounded(context, new Rect(width - 7, thumbTop, 5, thumbHeight), 2.5,
-                AppTheme.Brush(Color.FromRgb(60, 66, 80)));
+                AppTheme.Brush(Color.FromRgb(96, 108, 132)));
         }
     }
 }

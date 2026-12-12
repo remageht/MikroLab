@@ -7,7 +7,10 @@ using MikroLab.Core.Machine;
 
 namespace MikroLab.App
 {
-    /// <summary>Editor for the board's default origin, initial PC and stack.</summary>
+    /// <summary>
+    /// Memory profile settings: default ORG, entry point (PC) and stack
+    /// pointer (SP), with one-click board presets (VNTU / UMK).
+    /// </summary>
     internal sealed class ProfileDialog : Form
     {
         private readonly TextBox _name;
@@ -20,7 +23,7 @@ namespace MikroLab.App
         public ProfileDialog(MachineProfile current)
         {
             current = current ?? MachineProfile.Vntu;
-            Text = "Профиль памяти";
+            Text = "Настройки памяти";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
@@ -29,62 +32,70 @@ namespace MikroLab.App
             BackColor = AppTheme.Surface;
             ForeColor = AppTheme.Text;
             Font = AppTheme.UiFont;
-            ClientSize = new Size(360, 236);
+            ClientSize = new Size(480, 348);
+
+            Label heading = AppTheme.Label("Настройки памяти и программы", AppTheme.Text, AppTheme.TitleFont);
+            heading.AutoSize = true;
+            heading.Location = new Point(20, 14);
+            Controls.Add(heading);
 
             Label intro = AppTheme.Label(
-                "Профиль задаёт адрес по умолчанию для ORG, начальный PC и SP.",
-                AppTheme.TextMuted,
-                AppTheme.SmallFont);
-            intro.Location = new Point(18, 14);
+                "Профиль задаёт адрес загрузки программ (ORG), точку входа PC\n" +
+                "и указатель стека SP. После применения программа собирается заново.",
+                AppTheme.TextMuted, AppTheme.SmallFont);
+            intro.AutoSize = true;
+            intro.Location = new Point(20, 44);
+            Controls.Add(intro);
 
-            _name = MakeBox(current.Name, 18, 46, 318);
-            _origin = MakeBox(current.Origin.ToString("X4"), 18, 92, 96);
-            _entry = MakeBox(current.EntryPoint.ToString("X4"), 130, 92, 96);
-            _stack = MakeBox(current.StackPointer.ToString("X4"), 242, 92, 94);
+            int presetY = 92;
+            var vntu = MakePreset("ВНТУ  ·  8000h / 83F0h", new Point(20, presetY), MachineProfile.Vntu);
+            var umk = MakePreset("УМК  ·  0800h / 0FFFh", new Point(248, presetY), MachineProfile.Umk);
+            Controls.Add(vntu);
+            Controls.Add(umk);
+
+            int labelY = presetY + 48;
+            AddFieldLabel("Название профиля", 20, labelY);
+            _name = MakeBox(current.Name, 20, labelY + 20, 440);
+            Controls.Add(_name);
+
+            int fieldsY = labelY + 68;
+            AddFieldLabel("ORG — адрес загрузки", 20, fieldsY);
+            AddFieldLabel("PC — точка входа", 176, fieldsY);
+            AddFieldLabel("SP — указатель стека", 332, fieldsY);
+
+            _origin = MakeBox(current.Origin.ToString("X4"), 20, fieldsY + 20, 140);
+            _entry = MakeBox(current.EntryPoint.ToString("X4"), 176, fieldsY + 20, 140);
+            _stack = MakeBox(current.StackPointer.ToString("X4"), 332, fieldsY + 20, 128);
+            Controls.Add(_origin);
+            Controls.Add(_entry);
+            Controls.Add(_stack);
 
             Label hint = AppTheme.Label(
-                "Адреса вводятся в hex: 0800, 8000, 0FFF…",
-                AppTheme.TextDim,
-                AppTheme.SmallFont);
-            hint.Location = new Point(18, 128);
-
-            var vntu = new UiButton
-            {
-                Text = "ВНТУ",
-                Kind = UiButtonKind.Ghost,
-                Width = 84,
-                Height = 28,
-                Location = new Point(18, 154)
-            };
-            vntu.Click += (sender, args) => Fill(MachineProfile.Vntu);
-
-            var umk = new UiButton
-            {
-                Text = "УМК",
-                Kind = UiButtonKind.Ghost,
-                Width = 84,
-                Height = 28,
-                Location = new Point(108, 154)
-            };
-            umk.Click += (sender, args) => Fill(MachineProfile.Umk);
+                "Адреса вводятся в шестнадцатеричном виде: 0800, 8000, 0FFF…",
+                AppTheme.TextDim, AppTheme.SmallFont);
+            hint.AutoSize = true;
+            hint.Location = new Point(20, fieldsY + 58);
+            Controls.Add(hint);
 
             var ok = new UiButton
             {
                 Text = "Применить",
                 Kind = UiButtonKind.Primary,
-                Width = 112,
-                Height = 30,
-                Location = new Point(126, 194)
+                Width = 128,
+                Height = 34,
+                Location = new Point(212, 304)
             };
             var cancel = new UiButton
             {
                 Text = "Отмена",
                 Kind = UiButtonKind.Secondary,
-                Width = 96,
-                Height = 30,
-                Location = new Point(246, 194),
+                Width = 120,
+                Height = 34,
+                Location = new Point(340, 304),
                 DialogResult = DialogResult.Cancel
             };
+            Controls.Add(ok);
+            Controls.Add(cancel);
 
             ok.Click += (sender, args) =>
             {
@@ -102,34 +113,29 @@ namespace MikroLab.App
 
             AcceptButton = ok;
             CancelButton = cancel;
-            Controls.Add(intro);
-            Controls.Add(_name);
-            Controls.Add(_origin);
-            Controls.Add(_entry);
-            Controls.Add(_stack);
-            Controls.Add(hint);
-            Controls.Add(vntu);
-            Controls.Add(umk);
-            Controls.Add(ok);
-            Controls.Add(cancel);
-            AddLabels();
         }
 
-        private void AddLabels()
+        private UiButton MakePreset(string text, Point location, MachineProfile profile)
         {
-            // Labels are added after the boxes so they paint above the surface.
-            var name = AppTheme.Label("Название", AppTheme.TextMuted, AppTheme.SmallFont);
-            name.Location = new Point(18, 28);
-            var origin = AppTheme.Label("ORG", AppTheme.TextMuted, AppTheme.SmallFont);
-            origin.Location = new Point(18, 76);
-            var entry = AppTheme.Label("PC", AppTheme.TextMuted, AppTheme.SmallFont);
-            entry.Location = new Point(130, 76);
-            var stack = AppTheme.Label("SP", AppTheme.TextMuted, AppTheme.SmallFont);
-            stack.Location = new Point(242, 76);
-            Controls.Add(name);
-            Controls.Add(origin);
-            Controls.Add(entry);
-            Controls.Add(stack);
+            var button = new UiButton
+            {
+                Text = text,
+                Kind = UiButtonKind.Secondary,
+                Width = 212,
+                Height = 36,
+                Location = location,
+                Font = AppTheme.SmallBoldFont
+            };
+            button.Click += (sender, args) => Fill(profile);
+            return button;
+        }
+
+        private void AddFieldLabel(string text, int x, int y)
+        {
+            Label label = AppTheme.Label(text, AppTheme.TextMuted, AppTheme.SmallBoldFont);
+            label.AutoSize = true;
+            label.Location = new Point(x, y);
+            Controls.Add(label);
         }
 
         private void Fill(MachineProfile profile)
@@ -147,10 +153,11 @@ namespace MikroLab.App
                 Text = text,
                 Location = new Point(x, y),
                 Width = width,
+                Height = 28,
                 BackColor = AppTheme.EditorBackground,
                 ForeColor = AppTheme.Text,
                 BorderStyle = BorderStyle.FixedSingle,
-                Font = AppTheme.MonoSmall
+                Font = AppTheme.MonoFont
             };
         }
 

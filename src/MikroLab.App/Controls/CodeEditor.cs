@@ -466,8 +466,8 @@ namespace MikroLab.App.Controls
                 ApplyRegex(NumberRegex, AppTheme.Cyan);
                 ApplyRegex(MnemonicRegex, AppTheme.Accent);
                 ApplyRegex(LabelRegex, AppTheme.Amber);
-                ApplyRegex(StringRegex, Color.FromArgb(226, 160, 120));
-                ApplyRegex(CommentRegex, Color.FromArgb(116, 151, 121));
+                ApplyRegex(StringRegex, Color.FromArgb(240, 184, 138));
+                ApplyRegex(CommentRegex, Color.FromArgb(150, 190, 155));
 
                 _text.SelectionStart = Math.Min(selectionStart, _text.TextLength);
                 _text.SelectionLength = Math.Min(selectionLength, _text.TextLength - _text.SelectionStart);

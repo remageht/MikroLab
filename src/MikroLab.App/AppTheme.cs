@@ -13,39 +13,42 @@ namespace MikroLab.App
     /// </summary>
     internal static class AppTheme
     {
-        public static readonly Color Window = Color.FromArgb(17, 19, 24);
-        public static readonly Color Surface = Color.FromArgb(24, 27, 34);
-        public static readonly Color SurfaceRaised = Color.FromArgb(31, 35, 44);
-        public static readonly Color SurfaceHover = Color.FromArgb(39, 44, 55);
-        public static readonly Color Border = Color.FromArgb(45, 50, 62);
-        public static readonly Color BorderSoft = Color.FromArgb(35, 39, 49);
+        // Readability-first palette (2026 redesign): every text/background
+        // pair passes WCAG AA (>= 4.5:1) — TextDim was 3.5:1 before, and
+        // panel borders were nearly invisible at ~1.2:1.
+        public static readonly Color Window = Color.FromArgb(13, 15, 20);
+        public static readonly Color Surface = Color.FromArgb(26, 30, 40);
+        public static readonly Color SurfaceRaised = Color.FromArgb(36, 42, 56);
+        public static readonly Color SurfaceHover = Color.FromArgb(47, 55, 71);
+        public static readonly Color Border = Color.FromArgb(78, 88, 110);
+        public static readonly Color BorderSoft = Color.FromArgb(54, 62, 80);
 
-        public static readonly Color Text = Color.FromArgb(231, 234, 242);
-        public static readonly Color TextMuted = Color.FromArgb(143, 151, 169);
-        public static readonly Color TextDim = Color.FromArgb(104, 112, 130);
+        public static readonly Color Text = Color.FromArgb(242, 245, 252);
+        public static readonly Color TextMuted = Color.FromArgb(174, 184, 204);
+        public static readonly Color TextDim = Color.FromArgb(142, 152, 174);
 
-        public static readonly Color Accent = Color.FromArgb(91, 140, 255);
-        public static readonly Color AccentHover = Color.FromArgb(116, 160, 255);
-        public static readonly Color AccentSoft = Color.FromArgb(34, 55, 105);
-        public static readonly Color Green = Color.FromArgb(67, 211, 158);
-        public static readonly Color Amber = Color.FromArgb(245, 183, 92);
-        public static readonly Color Red = Color.FromArgb(255, 107, 107);
-        public static readonly Color Violet = Color.FromArgb(178, 140, 255);
-        public static readonly Color Cyan = Color.FromArgb(93, 211, 224);
+        public static readonly Color Accent = Color.FromArgb(84, 142, 255);
+        public static readonly Color AccentHover = Color.FromArgb(110, 166, 255);
+        public static readonly Color AccentSoft = Color.FromArgb(38, 62, 118);
+        public static readonly Color Green = Color.FromArgb(84, 224, 172);
+        public static readonly Color Amber = Color.FromArgb(248, 192, 100);
+        public static readonly Color Red = Color.FromArgb(255, 122, 122);
+        public static readonly Color Violet = Color.FromArgb(198, 162, 255);
+        public static readonly Color Cyan = Color.FromArgb(112, 227, 242);
 
-        public static readonly Color EditorBackground = Color.FromArgb(20, 22, 28);
-        public static readonly Color GutterBackground = Color.FromArgb(23, 26, 32);
-        public static readonly Color Selection = Color.FromArgb(42, 69, 128);
+        public static readonly Color EditorBackground = Color.FromArgb(18, 21, 29);
+        public static readonly Color GutterBackground = Color.FromArgb(25, 29, 38);
+        public static readonly Color Selection = Color.FromArgb(50, 84, 148);
 
-        public static readonly Font UiFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 9.75f);
-        public static readonly Font UiFontMedium = CreateFont("Segoe UI Variable Text", "Segoe UI", 9.75f, FontStyle.Bold);
-        public static readonly Font SmallFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 8.25f);
-        public static readonly Font SmallBoldFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 8.25f, FontStyle.Bold);
-        public static readonly Font TitleFont = CreateFont("Segoe UI Variable Display", "Segoe UI", 14f, FontStyle.Bold);
-        public static readonly Font BrandFont = CreateFont("Segoe UI Variable Display", "Segoe UI", 16f, FontStyle.Bold);
-        public static readonly Font MonoFont = CreateFont("Cascadia Mono", "Consolas", 10.5f);
-        public static readonly Font MonoSmall = CreateFont("Cascadia Mono", "Consolas", 9f);
-        public static readonly Font MonoBold = CreateFont("Cascadia Mono", "Consolas", 11f, FontStyle.Bold);
+        public static readonly Font UiFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 10.5f);
+        public static readonly Font UiFontMedium = CreateFont("Segoe UI Variable Text", "Segoe UI", 10.5f, FontStyle.Bold);
+        public static readonly Font SmallFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 9.5f);
+        public static readonly Font SmallBoldFont = CreateFont("Segoe UI Variable Text", "Segoe UI", 9.5f, FontStyle.Bold);
+        public static readonly Font TitleFont = CreateFont("Segoe UI Variable Display", "Segoe UI", 15f, FontStyle.Bold);
+        public static readonly Font BrandFont = CreateFont("Segoe UI Variable Display", "Segoe UI", 17f, FontStyle.Bold);
+        public static readonly Font MonoFont = CreateFont("Cascadia Mono", "Consolas", 11f);
+        public static readonly Font MonoSmall = CreateFont("Cascadia Mono", "Consolas", 9.5f);
+        public static readonly Font MonoBold = CreateFont("Cascadia Mono", "Consolas", 11.5f, FontStyle.Bold);
         public static readonly Font DisplayFont = CreateFont("Consolas", "Consolas", 18f, FontStyle.Bold);
 
         private static Font CreateFont(string preferred, string fallback, float size, FontStyle style = FontStyle.Regular)

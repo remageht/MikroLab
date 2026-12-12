@@ -396,9 +396,9 @@ namespace MikroLab.Studio.Controls
             _scrollThumb = new Rect(width - ScrollWidth, thumbTop, ScrollWidth, thumbHeight);
 
             AppTheme.FillRounded(context, _scrollTrack, 3,
-                AppTheme.Brush(Color.FromRgb(28, 31, 39)));
+                AppTheme.Brush(Color.FromRgb(36, 42, 56)));
             AppTheme.FillRounded(context, _scrollThumb, 3,
-                AppTheme.Brush(Color.FromRgb(60, 66, 80)));
+                AppTheme.Brush(Color.FromRgb(96, 108, 132)));
         }
     }
 

@@ -98,7 +98,7 @@ namespace MikroLab.App
                 _fileMenu.Items.Add(MenuItem("Справка", "F1", ShowHelp));
             }
 
-            _profileMenuItem.Text = "Профиль · " + _host.Profile.Name + "…";
+            _profileMenuItem.Text = "Настройки памяти · " + _host.Profile.Name + "…";
             _fileMenu.Show(_fileButton, new Point(0, _fileButton.Height + 2));
         }
 
