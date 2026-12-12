@@ -30,6 +30,12 @@ namespace MikroLab.Presentation
         public ushort? DE { get; }
         public IReadOnlyList<MemoryExpectation> Memory { get; }
 
+        /// <summary>
+        /// Expected value on PPI port B (lamps). Set via object initializer
+        /// for the device labs (5–7), whose samples loop on IN/OUT ports.
+        /// </summary>
+        public byte? PortB { get; set; }
+
         public LabExpectation(byte? a = null, ushort? de = null, params MemoryExpectation[] memory)
         {
             A = a;
@@ -37,7 +43,7 @@ namespace MikroLab.Presentation
             Memory = memory != null && memory.Length > 0 ? memory : NoMemory;
         }
 
-        public bool IsEmpty => A == null && DE == null && Memory.Count == 0;
+        public bool IsEmpty => A == null && DE == null && Memory.Count == 0 && PortB == null;
     }
 
     /// <summary>Description of one guided laboratory work.</summary>
@@ -152,17 +158,20 @@ namespace MikroLab.Presentation
                 "2. Включите SA1 и SA3 — получите 05h.\n" +
                 "3. Объясните формулу SA1 + 2·SA2 + 4·SA3.\n" +
                 "4. Измените программу, чтобы инвертировать младшие биты.",
-                "Переключатели → лампы"),
+                "Переключатели → лампы",
+                new LabExpectation(0x05) { PortB = 0x05 }),
             new LabDefinition(
                 "Лаб. 6",
                 "Аналоговый датчик",
                 "АЦП: канал 2, напряжение 0…10 В и лампы порта B.",
                 "Программа выбирает канал 2 АЦП, читает код 0…255 и выводит его на лампы.\n\n" +
+                "Для проверки кнопкой «Проверить» установите на канале 2 напряжение 5 В: код АЦП будет 80h.\n\n" +
                 "1. Откройте пример «Аналоговый датчик» в студии.\n" +
                 "2. На стенде переместите ползунок канала 2.\n" +
                 "3. Объясните связь напряжения, кода АЦП и двоичного числа на лампах.\n" +
                 "4. Сравните показания при 0 В, 5 В и 10 В.",
-                "Аналоговый датчик"),
+                "Аналоговый датчик",
+                new LabExpectation(0x80) { PortB = 0x80 }),
             new LabDefinition(
                 "Лаб. 7",
                 "Матричная клавиатура",
@@ -170,10 +179,11 @@ namespace MikroLab.Presentation
                 "Младший полубайт порта C — строки (выходы, активный ноль), " +
                 "старший — столбцы (входы, активный ноль).\n\n" +
                 "1. Соберите и запустите пример «Матричная клавиатура».\n" +
-                "2. Нажмите клавишу на стенде и наблюдайте код 1…16 в 8200h.\n" +
+                "2. Нажмите клавишу 7 на стенде (ряд 2, столбец 3): код 07h запишется в 8200h.\n" +
                 "3. Поставьте точку останова на метке SCAN и проследите выбор строк.\n" +
                 "4. Объясните, почему строки сканируются по одной.",
-                "Матричная клавиатура")
+                "Матричная клавиатура",
+                new LabExpectation(0x07, null, new MemoryExpectation(0x8200, 0x07)) { PortB = 0x07 })
         };
 
         /// <summary>

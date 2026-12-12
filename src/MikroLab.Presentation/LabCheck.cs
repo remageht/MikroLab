@@ -72,6 +72,13 @@ namespace MikroLab.Presentation
                 details.Add(Describe("DE", Hex16(de), Hex16(expectation.DE.Value), ok));
             }
 
+            if (expectation.PortB.HasValue)
+            {
+                bool ok = snapshot.PpiEffectiveB == expectation.PortB.Value;
+                passed &= ok;
+                details.Add(Describe("порт B", Hex8(snapshot.PpiEffectiveB), Hex8(expectation.PortB.Value), ok));
+            }
+
             foreach (MemoryExpectation cell in expectation.Memory)
             {
                 byte actual = snapshot.Memory != null && cell.Address < snapshot.Memory.Length

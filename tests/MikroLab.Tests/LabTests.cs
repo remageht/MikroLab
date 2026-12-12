@@ -25,7 +25,7 @@ namespace MikroLab.Tests
 
             Test_Catalogue_IsContiguousAndUnique();
             Test_DeterministicLabs_MatchExpectations();
-            Test_InteractiveLabs_HaveNoReference();
+            Test_InteractiveLabs_HaveSimulatedReferences();
             Test_Check_ReportsMismatch();
             Test_Lab1_RegisterExpectation();
             Test_Lab1_SurvivesResetWithoutReassemble();
@@ -91,20 +91,73 @@ namespace MikroLab.Tests
             Pass("labs 1–4 reproduce their A, DE and memory references");
         }
 
-        private static void Test_InteractiveLabs_HaveNoReference()
+        private static void Test_InteractiveLabs_HaveSimulatedReferences()
         {
             for (int i = 4; i < LabCatalog.All.Length; i++)
             {
                 LabDefinition lab = LabCatalog.All[i];
-                Assert(lab.Expectation.IsEmpty, "interactive lab must not claim a fixed reference: " + lab.Title);
+                Assert(!lab.Expectation.IsEmpty, "device lab must define a reference for its simulated bench state: " + lab.Title);
 
-                LabCheckResult result = LabCheck.Evaluate(lab, new MachineSnapshot());
-                Assert(!result.IsDefined, "interactive lab check must report an undefined reference");
-                Assert(!result.Passed, "interactive lab check must not report success");
-                Assert(result.Summary.Contains("эталон не задан"), "undefined reference must be explained");
+                MachineSnapshot snapshot = RunDeviceSample(lab, i + 1);
+                LabCheckResult result = LabCheck.Evaluate(lab, snapshot);
+                Assert(result.IsDefined, "device lab check must be defined: " + lab.Title);
+                Assert(result.Passed,
+                    "device lab must pass under its simulated inputs: " + lab.Title +
+                    " · " + string.Join(" | ", result.Details));
             }
 
-            Pass("interactive labs 5–7 report «эталон не задан»");
+            Pass("labs 5–7 pass against their simulated device references");
+        }
+
+        private static MachineSnapshot RunDeviceSample(LabDefinition lab, int number)
+        {
+            SampleProgram sample = FindSample(lab.SampleName);
+            Assert(sample != null, "sample not found: " + sample.Name);
+
+            AssembleResult result = I8080Assembler.Assemble(sample.Code, 0x8000);
+            Assert(result.Success, "sample must assemble: " + sample.Name);
+
+            var machine = new Machine(profile: LabCatalog.ProfileForNumber(number));
+            for (int address = 0x8000; address <= 0x83FF; address++)
+            {
+                machine.Memory.WriteByte((ushort)address, 0);
+            }
+            foreach (AssembledChunk chunk in result.Chunks)
+            {
+                for (int j = 0; j < chunk.Data.Length; j++)
+                {
+                    machine.Memory.WriteByte((ushort)(chunk.Address + j), chunk.Data[j]);
+                }
+            }
+            machine.Cpu.State.PC = result.StartAddress;
+            machine.Cpu.State.SP = 0x83F0;
+
+            // Same deterministic bench state as CLI `lab`: SA1+SA3 on,
+            // ADC channel 2 at 5.0V, keyboard key (row 1, column 2) held.
+            switch (number)
+            {
+                case 5:
+                    machine.Ppi.Tumbler1 = true;
+                    machine.Ppi.Tumbler3 = true;
+                    break;
+                case 6:
+                    machine.Analog.SetChannel(2, 5.0);
+                    break;
+                case 7:
+                    var keyboard = new MikroLab.Core.Devices.MatrixKeyboard(4, 4);
+                    keyboard.SetKey(1, 2, true);
+                    machine.Ppi.Keyboard = keyboard;
+                    break;
+            }
+
+            // Labs 5 and 6 are infinite IN/OUT loops: step a bounded budget
+            // and inspect the settled port state. Lab 7 halts on HLT.
+            for (int step = 0; step < 5000; step++)
+            {
+                if (!machine.Step()) break;
+            }
+
+            return machine.Capture();
         }
 
         private static void Test_Check_ReportsMismatch()

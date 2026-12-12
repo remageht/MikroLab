@@ -6,6 +6,7 @@ using System.Text;
 using MikroLab.Core.Assembler;
 using MikroLab.Core.Cpu;
 using MikroLab.Core.Debugging;
+using MikroLab.Core.Devices;
 using MikroLab.Core.Formats;
 using MikroLab.Core.Machine;
 using MikroLab.Core.Memory;
@@ -262,6 +263,25 @@ namespace MikroLab.Cli
             SampleProgram sample = SampleLibrary.ByName(lab.SampleName);
             CpuProfile profile = GetExplicitProfileOption(args) ?? LabCatalog.ProfileForNumber(number);
             LoadedProgram program = LoadSource(sample.Code, sample.Name, profile);
+
+            // Device labs run against a deterministic simulated bench state,
+            // the same state the GUI check summary describes to the student.
+            switch (number)
+            {
+                case 5:
+                    program.Machine.Ppi.Tumbler1 = true;
+                    program.Machine.Ppi.Tumbler3 = true;
+                    break;
+                case 6:
+                    program.Machine.Analog.SetChannel(2, 5.0);
+                    break;
+                case 7:
+                    var keyboard = new MatrixKeyboard(4, 4);
+                    keyboard.SetKey(1, 2, true); // code 07h
+                    program.Machine.Ppi.Keyboard = keyboard;
+                    break;
+            }
+
             int maxSteps = GetIntOption(args, "--steps", 100000);
 
             int executed = RunUntilHalt(program.Machine, maxSteps);
@@ -292,8 +312,17 @@ namespace MikroLab.Cli
 
             if (!halted)
             {
-                Console.Error.WriteLine("  Программа не остановилась за " + maxSteps + " шагов.");
-                return 1;
+                if (number == 5 || number == 6)
+                {
+                    // Ports/ADC labs are infinite IN/OUT loops by design; the
+                    // port state after the step budget is the reference.
+                    Console.WriteLine("  Циклическая программа: состояние портов проверено после " + maxSteps + " шагов.");
+                }
+                else
+                {
+                    Console.Error.WriteLine("  Программа не остановилась за " + maxSteps + " шагов.");
+                    return 1;
+                }
             }
 
             return check.Passed ? 0 : 1;
@@ -972,8 +1001,8 @@ namespace MikroLab.Cli
             }
             Console.WriteLine();
             Console.WriteLine("Запуск: MikroLab.Cli lab <номер>");
-            Console.WriteLine("Работы 1–4 проверяются автоматически, работы 5–" + LabCatalog.All.Length +
-                " интерактивные.");
+            Console.WriteLine("Все работы проверяются автоматически; в работах 5–" + LabCatalog.All.Length +
+                " стенд заранее настраивается: SA1+SA3, канал 2 = 5 В, клавиша 7.");
         }
 
         // ------------------------------------------------------------------ options

@@ -499,6 +499,7 @@ namespace MikroLab.App.Workspaces
             var parts = new List<string>();
             if (expectation.A.HasValue) parts.Add("A=" + expectation.A.Value.ToString("X2") + "h");
             if (expectation.DE.HasValue) parts.Add("DE=" + expectation.DE.Value.ToString("X4") + "h");
+            if (expectation.PortB.HasValue) parts.Add("порт B=" + expectation.PortB.Value.ToString("X2") + "h");
             if (expectation.Memory.Count > 0)
             {
                 parts.Add("память: " + expectation.Memory.Count + " ячеек");
