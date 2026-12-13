@@ -252,13 +252,35 @@ namespace MikroLab.Cli
                 return 0;
             }
 
+            if (string.Equals(args[1], "all", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(args[1], "все", StringComparison.OrdinalIgnoreCase))
+            {
+                int failed = 0;
+                for (int n = 1; n <= LabCatalog.All.Length; n++)
+                {
+                    if (n > 1) Console.WriteLine();
+                    if (RunLab(n, args) != 0) failed++;
+                }
+
+                Console.WriteLine();
+                Console.WriteLine(failed == 0
+                    ? "Все лабораторные работы пройдены: " + LabCatalog.All.Length + " из " + LabCatalog.All.Length + "."
+                    : "Провалено работ: " + failed + " из " + LabCatalog.All.Length + ".");
+                return failed == 0 ? 0 : 1;
+            }
+
             if (!int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) ||
                 number < 1 || number > LabCatalog.All.Length)
             {
-                Console.Error.WriteLine("Укажите номер лабораторной работы от 1 до " + LabCatalog.All.Length + ".");
+                Console.Error.WriteLine("Укажите номер лабораторной работы от 1 до " + LabCatalog.All.Length + ", all или list.");
                 return 1;
             }
 
+            return RunLab(number, args);
+        }
+
+        private static int RunLab(int number, string[] args)
+        {
             LabDefinition lab = LabCatalog.All[number - 1];
             SampleProgram sample = SampleLibrary.ByName(lab.SampleName);
             CpuProfile profile = GetExplicitProfileOption(args) ?? LabCatalog.ProfileForNumber(number);
@@ -977,6 +999,7 @@ namespace MikroLab.Cli
             Console.WriteLine("Примеры:");
             Console.WriteLine("  MikroLab.Cli lab 1                 Проверить лабораторную работу №1");
             Console.WriteLine("  MikroLab.Cli lab list              Список всех лабораторных работ");
+            Console.WriteLine("  MikroLab.Cli lab all               Проверить все лабораторные работы");
             Console.WriteLine("  MikroLab.Cli run program.asm --dump");
             Console.WriteLine("  MikroLab.Cli disasm program.hex --count 20");
             Console.WriteLine("  MikroLab.Cli info                  Справка по карте памяти и портам");
