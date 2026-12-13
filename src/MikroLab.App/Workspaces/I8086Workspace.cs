@@ -44,6 +44,8 @@ namespace MikroLab.App.Workspaces
         private I8086Cpu _cpu;
         private I8086AssembleResult _assembly;
         private string _filePath;
+        private TextBox _inputBox;
+        private Label _inputStatus;
         private TextBox _gotoBox;
         private TextBox _searchBox;
         private Label _memoryStatus;
@@ -241,7 +243,7 @@ namespace MikroLab.App.Workspaces
             if (_layout.ArchOutputHeight >= 70 && _layout.ArchOutputHeight <= 400)
                 _outputHeight = _layout.ArchOutputHeight;
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 208));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, _outputHeight));
@@ -605,7 +607,58 @@ namespace MikroLab.App.Workspaces
 
         private Control BuildOutputCard()
         {
-            return MakeCard("Вывод программы (DOS)", _consoleView);
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.Transparent,
+                Padding = new Padding(6, 2, 6, 6),
+                Margin = new Padding(0)
+            };
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+
+            var inputRow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            Label inputLabel = AppTheme.Label("Ввод:", AppTheme.TextMuted, AppTheme.SmallFont);
+            inputLabel.Margin = new Padding(0, 6, 6, 0);
+            inputRow.Controls.Add(inputLabel);
+
+            _inputBox = MakeSmallBox(string.Empty, 190);
+            _inputBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter) { args.SuppressKeyPress = true; SendConsoleInput(); }
+            };
+            inputRow.Controls.Add(_inputBox);
+            inputRow.Controls.Add(MakeToolbarButton("Отправить", SendConsoleInput, 92));
+
+            _inputStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallFont);
+            _inputStatus.Margin = new Padding(2, 6, 0, 0);
+            inputRow.Controls.Add(_inputStatus);
+
+            layout.Controls.Add(_consoleView, 0, 0);
+            layout.Controls.Add(inputRow, 0, 1);
+            return MakeCard("Вывод программы (DOS)", layout);
+        }
+
+        private void SendConsoleInput()
+        {
+            string line = _inputBox.Text ?? string.Empty;
+            foreach (char c in line)
+                _console.InjectKey(c);
+            _console.InjectKey('\r');
+
+            _inputBox.Clear();
+            _inputBox.Focus();
+            _inputStatus.Text = "Отправлено: " + (line.Length + 1) + " симв. — нажмите «Выполнить»";
         }
 
         // ------------------------------------------------------------------

@@ -67,6 +67,15 @@ namespace MikroLab.Cli
             return 0;
         }
 
+        private static void InjectRedirectedStdin(I8086Console console)
+        {
+            if (!Console.IsInputRedirected) return;
+
+            string stdin = Console.In.ReadToEnd();
+            foreach (char c in stdin)
+                console.InjectKey(c);
+        }
+
         public static int Run(string[] args, string sourcePath)
         {
             string source = File.ReadAllText(sourcePath);
@@ -87,6 +96,7 @@ namespace MikroLab.Cli
             I8086Console console = new I8086Console();
             I8086Cpu cpu = new I8086Cpu(memory, console);
             cpu.LoadProgram(result.Image, 0x0000, result.Origin);
+            InjectRedirectedStdin(console);
 
             int executed = 0;
             while (executed < maxSteps && cpu.Step())

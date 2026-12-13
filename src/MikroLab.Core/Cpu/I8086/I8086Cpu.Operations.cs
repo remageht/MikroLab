@@ -1061,6 +1061,32 @@ namespace MikroLab.Core.Cpu.I8086
                     }
                     return;
 
+                case 0x07: // direct character input, no echo
+                case 0x08: // character input without echo
+                    State.AL = _console.ReadKey();
+                    return;
+
+                case 0x0A: // buffered keyboard input: DS:DX -> max, count, chars, CR
+                {
+                    ushort segment = _segmentOverride >= 0 ? GetSegment(_segmentOverride) : State.DS;
+                    ushort offset = State.DX;
+                    byte max = ReadByte(segment, offset);
+                    int capacity = Math.Max(0, max - 1);
+                    int count = 0;
+                    while (count < capacity)
+                    {
+                        byte ch = _console.ReadKey();
+                        if (ch == (byte)'\r' || ch == (byte)'\n') break;
+                        WriteByte(segment, (ushort)(offset + 2 + count), ch);
+                        _console.Write((char)ch);
+                        count++;
+                    }
+                    WriteByte(segment, (ushort)(offset + 1), (byte)count);
+                    WriteByte(segment, (ushort)(offset + 2 + count), 13);
+                    _console.Write("\r\n");
+                    return;
+                }
+
                 case 0x09: // write string
                 {
                     ushort segment = _segmentOverride >= 0 ? GetSegment(_segmentOverride) : State.DS;

@@ -25,6 +25,7 @@ namespace MikroLab.Tests
             Test_Cpu_StackAndCalls();
             Test_Cpu_StringOperations();
             Test_Cpu_DosOutput();
+            Test_Cpu_DosBufferedInput();
             Test_LabProgram_Formula();
         }
 
@@ -300,6 +301,50 @@ text:   db      'OK', '$'
 ");
             Assert(result.Console.Output.Trim() == "OK", "вывод через INT 21h");
             Assert(result.Cpu.ExitCode == 0, "код завершения");
+        }
+
+        private static void Test_Cpu_DosBufferedInput()
+        {
+            const string source = @"
+        org 100h
+        mov     ah, 0Ah
+        mov     dx, buffer
+        int     21h
+        mov     ah, 07h
+        int     21h
+        mov     [gotkey], al
+        mov     ax, 4C00h
+        int     21h
+buffer: db      10, 0
+        times 12 db 0
+gotkey: db      0
+";
+            I8086AssembleResult assembly = I8086Assembler.Assemble(source);
+            Assert(assembly.Success, "DOS input program must assemble: " + Describe(assembly));
+
+            var memory = new I8086Memory();
+            var console = new I8086Console();
+            foreach (char c in "AB\rZ")
+                console.InjectKey(c);
+
+            var cpu = new I8086Cpu(memory, console);
+            cpu.LoadProgram(assembly.Image, 0x0000, assembly.Origin);
+
+            int steps = 0;
+            while (cpu.Step() && steps++ < 100000) { }
+
+            ushort buffer = assembly.Symbols["buffer"];
+            Assert(memory.ReadByte(buffer + 1) == 2, "AH=0Ah must store the actual character count");
+            Assert(memory.ReadByte(buffer + 2) == (byte)'A', "AH=0Ah must store the first typed character");
+            Assert(memory.ReadByte(buffer + 3) == (byte)'B', "AH=0Ah must store the second typed character");
+            Assert(memory.ReadByte(buffer + 4) == 13, "AH=0Ah must append CR after the entered text");
+            Assert(memory.ReadByte(assembly.Symbols["gotkey"]) == (byte)'Z',
+                "AH=07h must read the next queued key without echo");
+            Assert(console.Output.Contains("AB"), "buffered input must echo the typed characters");
+            Assert(!console.Output.Contains("Z"), "AH=07h input must not be echoed");
+            Assert(cpu.ExitCode == 0, "program must terminate through DOS");
+
+            Console.WriteLine("  [PASS] DOS buffered input (AH=0Ah) and no-echo read (AH=07h) work");
         }
 
         private static void Test_LabProgram_Formula()

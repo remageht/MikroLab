@@ -720,6 +720,40 @@ namespace MikroLab.Core.Cpu.X64
                 case 0x02:
                     _console.Write((char)State.DL);
                     return;
+                case 0x06: // direct console input/output
+                    if (State.DL == 0xFF)
+                    {
+                        State.AL = _console.ReadKey();
+                        State.Zero = false;
+                    }
+                    else
+                    {
+                        _console.Write((char)State.DL);
+                    }
+                    return;
+                case 0x07: // direct character input, no echo
+                case 0x08: // character input without echo
+                    State.AL = _console.ReadKey();
+                    return;
+                case 0x0A: // buffered keyboard input: RDX -> max, count, chars, CR
+                {
+                    ulong buffer = State.RDX;
+                    byte max = _memory.ReadByte(buffer);
+                    int capacity = Math.Max(0, max - 1);
+                    int count = 0;
+                    while (count < capacity)
+                    {
+                        byte ch = _console.ReadKey();
+                        if (ch == (byte)'\r' || ch == (byte)'\n') break;
+                        _memory.WriteByte(buffer + 2 + (ulong)count, ch);
+                        _console.Write((char)ch);
+                        count++;
+                    }
+                    _memory.WriteByte(buffer + 1, (byte)count);
+                    _memory.WriteByte(buffer + 2 + (ulong)count, 13);
+                    _console.Write("\r\n");
+                    return;
+                }
                 case 0x09:
                 {
                     ulong offset = State.RDX;

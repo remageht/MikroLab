@@ -74,6 +74,8 @@ namespace MikroLab.Studio.Workspaces
         private bool _assemblyFailed;
         private string _assembledSource;
         private int _assembledBytes;
+        private TextBox _inputBox;
+        private TextBlock _inputStatus;
         private TextBox _gotoBox;
         private TextBox _searchBox;
         private TextBlock _memoryStatus;
@@ -366,7 +368,7 @@ namespace MikroLab.Studio.Workspaces
             root.Children.Add(outputSplitter);
             Grid.SetRow(outputSplitter, 3);
 
-            root.Children.Add(MakeCard("Вывод программы (DOS)", _consoleView));
+            root.Children.Add(BuildOutputCard());
             Grid.SetRow(root.Children[^1], 4);
             return root;
         }
@@ -1191,6 +1193,56 @@ T2:     db      0, 0, '$'
                 case 8: state.IP = value; break;
                 default: state.Flags = value; break;
             }
+        }
+
+        private Control BuildOutputCard()
+        {
+            var layout = new Grid
+            {
+                RowDefinitions = RowDefinitions.Parse("*,Auto"),
+                RowSpacing = 4
+            };
+            layout.Children.Add(_consoleView);
+
+            var inputRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6
+            };
+
+            var inputLabel = AppTheme.Label("Ввод:", AppTheme.TextMuted, AppTheme.SmallSize);
+            inputLabel.VerticalAlignment = VerticalAlignment.Center;
+            inputRow.Children.Add(inputLabel);
+
+            _inputBox = MakeSmallBox(string.Empty, 190);
+            _inputBox.KeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Enter) { SendConsoleInput(); args.Handled = true; }
+            };
+            ToolTip.SetTip(_inputBox, "Строка для DOS-программы (INT 21h): Enter — отправить");
+            inputRow.Children.Add(_inputBox);
+            inputRow.Children.Add(MakeSmallButton("Отправить", SendConsoleInput, 92));
+
+            _inputStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallSize);
+            _inputStatus.VerticalAlignment = VerticalAlignment.Center;
+            _inputStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+            inputRow.Children.Add(_inputStatus);
+
+            layout.Children.Add(inputRow);
+            Grid.SetRow(inputRow, 1);
+            return MakeCard("Вывод программы (DOS)", layout);
+        }
+
+        private void SendConsoleInput()
+        {
+            string line = _inputBox.Text ?? string.Empty;
+            foreach (char c in line)
+                _console.InjectKey(c);
+            _console.InjectKey('\r');
+
+            _inputBox.Text = string.Empty;
+            _inputBox.Focus();
+            _inputStatus.Text = "Отправлено: " + (line.Length + 1) + " симв. — нажмите «Выполнить»";
         }
 
         private string BuildMemoryDump16(int ip)
