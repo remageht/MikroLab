@@ -52,6 +52,9 @@ namespace MikroLab.Presentation
             public int LabListWidth { get; set; } = 370;
             public bool InspectorCollapsed { get; set; }
             public bool MemoryCollapsed { get; set; }
+            public double ArchSplitFraction { get; set; }
+            public int ArchOutputHeight { get; set; } = 150;
+            public int ArchConsoleHeight { get; set; } = 150;
         }
 
         public static string LayoutPath =>

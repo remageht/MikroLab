@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -43,6 +44,20 @@ namespace MikroLab.App.Workspaces
         private I8086Cpu _cpu;
         private I8086AssembleResult _assembly;
         private string _filePath;
+        private TextBox _gotoBox;
+        private TextBox _searchBox;
+        private Label _memoryStatus;
+        private ToggleSwitch _followPc;
+        private TableLayoutPanel _inspectorRoot;
+        private bool _splitterCustom;
+        private bool _followMemory = true;
+        private int _memoryTop;
+        private int _dumpStart;
+        private int _highlightAddress = -1;
+        private int _lastFound = -1;
+        private int _outputHeight = 150;
+        private readonly MikroLabSettings.StudioLayoutSettings _layout = MikroLabSettings.LoadLayout();
+
         private readonly BreakpointSet _breakpoints = new BreakpointSet();
         private int _skipBreakpoint = -1;
         private bool _assemblyFailed;
@@ -92,6 +107,11 @@ namespace MikroLab.App.Workspaces
                 Dock = DockStyle.Fill,
                 BackColor = AppTheme.Border
             };
+            _split.SplitterMoved += (sender, args) =>
+            {
+                _splitterCustom = true;
+                SaveArchLayout();
+            };
             _split.Panel1.Controls.Add(_editor);
             _split.Panel2.Controls.Add(BuildInspector());
 
@@ -127,6 +147,21 @@ namespace MikroLab.App.Workspaces
                 _split.Panel1MinSize = minLeft;
             if (_split.Panel2MinSize != minRight)
                 _split.Panel2MinSize = minRight;
+
+            if (_splitterCustom)
+            {
+                int clamped = Math.Max(minLeft, Math.Min(_split.Width - minRight, _split.SplitterDistance));
+                if (clamped != _split.SplitterDistance) _split.SplitterDistance = clamped;
+                return;
+            }
+
+            if (_layout.ArchSplitFraction > 0.05 && _layout.ArchSplitFraction < 0.95)
+            {
+                _splitterCustom = true;
+                int restored = (int)(_split.Width * _layout.ArchSplitFraction);
+                _split.SplitterDistance = Math.Max(minLeft, Math.Min(_split.Width - minRight, restored));
+                return;
+            }
 
             int right = Math.Max(minRight, Math.Min(320, (int)(_split.Width * 0.45)));
             int desired = Math.Max(minLeft, _split.Width - right);
@@ -198,19 +233,24 @@ namespace MikroLab.App.Workspaces
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 5,
                 BackColor = AppTheme.Window,
                 Padding = new Padding(10)
             };
+            _inspectorRoot = root;
+            if (_layout.ArchOutputHeight >= 70 && _layout.ArchOutputHeight <= 400)
+                _outputHeight = _layout.ArchOutputHeight;
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 208));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, _outputHeight));
 
             root.Controls.Add(BuildRegisterCard(), 0, 0);
             root.Controls.Add(BuildFlagsCard(), 0, 1);
             root.Controls.Add(BuildMemoryCard(), 0, 2);
-            root.Controls.Add(BuildOutputCard(), 0, 3);
+            root.Controls.Add(MakeOutputSplitter(), 0, 3);
+            root.Controls.Add(BuildOutputCard(), 0, 4);
             return root;
         }
 
@@ -263,6 +303,8 @@ namespace MikroLab.App.Workspaces
                 value.Dock = DockStyle.Fill;
                 value.TextAlign = ContentAlignment.MiddleLeft;
                 _registerValues[i] = value;
+                int registerIndex = i;
+                value.DoubleClick += (sender, args) => EditRegister(registerIndex);
 
                 grid.Controls.Add(name, column * 2, row);
                 grid.Controls.Add(value, column * 2 + 1, row);
@@ -301,9 +343,264 @@ namespace MikroLab.App.Workspaces
             return MakeCard("Флаги", panel);
         }
 
+        private void SaveArchLayout()
+        {
+            var layout = MikroLabSettings.LoadLayout();
+            if (_split != null && _split.Width > 0)
+                layout.ArchSplitFraction = (double)_split.SplitterDistance / _split.Width;
+            layout.ArchOutputHeight = _outputHeight;
+            MikroLabSettings.SaveLayout(layout);
+        }
+
+        private Panel MakeOutputSplitter()
+        {
+            var splitter = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppTheme.BorderSoft,
+                Cursor = Cursors.SizeNS,
+                Margin = new Padding(0)
+            };
+            int startY = 0;
+            int startHeight = 0;
+            bool dragging = false;
+            splitter.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                dragging = true;
+                startY = MousePosition.Y;
+                startHeight = (int)_inspectorRoot.RowStyles[4].Height;
+                splitter.Capture = true;
+            };
+            splitter.MouseMove += (sender, args) =>
+            {
+                if (!dragging) return;
+                int height = Math.Max(70, Math.Min(400, startHeight - (MousePosition.Y - startY)));
+                _inspectorRoot.SuspendLayout();
+                _inspectorRoot.RowStyles[4].Height = height;
+                _inspectorRoot.ResumeLayout(false);
+                _inspectorRoot.Invalidate(true);
+                _outputHeight = height;
+            };
+            splitter.MouseUp += (sender, args) =>
+            {
+                dragging = false;
+                SaveArchLayout();
+                _inspectorRoot.Refresh();
+            };
+            return splitter;
+        }
+
+        private static TextBox MakeSmallBox(string text, int width)
+        {
+            return new TextBox
+            {
+                Text = text,
+                Width = width,
+                Height = 24,
+                BackColor = AppTheme.EditorBackground,
+                ForeColor = AppTheme.Text,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = AppTheme.MonoSmall,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+        }
+
+        private static UiButton MakeToolbarButton(string text, Action action, int width)
+        {
+            var button = new UiButton
+            {
+                Text = text,
+                Kind = UiButtonKind.Ghost,
+                Width = width,
+                Height = 24,
+                Font = AppTheme.SmallFont,
+                Margin = new Padding(0, 0, 8, 0)
+            };
+            button.Click += (sender, args) => action();
+            return button;
+        }
+
         private Control BuildMemoryCard()
         {
-            return MakeCard("Память (CS:IP)", _memoryView);
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.Transparent,
+                Padding = new Padding(6, 2, 6, 6),
+                Margin = new Padding(0)
+            };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            _gotoBox = MakeSmallBox("0100", 62);
+            _gotoBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter) { args.SuppressKeyPress = true; GoToMemoryAddress(); }
+            };
+            toolbar.Controls.Add(_gotoBox);
+            toolbar.Controls.Add(MakeToolbarButton("Перейти", GoToMemoryAddress, 64));
+
+            _searchBox = MakeSmallBox("3E 90", 92);
+            _searchBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter) { args.SuppressKeyPress = true; FindNextInMemory(); }
+            };
+            toolbar.Controls.Add(_searchBox);
+            toolbar.Controls.Add(MakeToolbarButton("Найти", FindNextInMemory, 62));
+
+            _followPc = new ToggleSwitch
+            {
+                Text = "За IP",
+                Checked = true,
+                Width = 84,
+                Height = 24,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+            _followPc.CheckedChanged += (sender, args) =>
+            {
+                _followMemory = _followPc.Checked;
+                if (_followMemory) _highlightAddress = -1;
+                RefreshPanels();
+            };
+            toolbar.Controls.Add(_followPc);
+
+            _memoryStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallFont);
+            _memoryStatus.Margin = new Padding(2, 5, 0, 0);
+            toolbar.Controls.Add(_memoryStatus);
+
+            layout.Controls.Add(toolbar, 0, 0);
+            layout.Controls.Add(_memoryView, 0, 1);
+            return MakeCard("Память (CS:IP)", layout);
+        }
+
+        private void GoToMemoryAddress()
+        {
+            string text = (_gotoBox.Text ?? string.Empty).Trim().TrimEnd('h', 'H');
+            if (!int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int address))
+            {
+                SetMemoryStatus("Адрес — hex, например 0100", AppTheme.Red);
+                return;
+            }
+
+            _memoryTop = address;
+            _highlightAddress = -1;
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            SetMemoryStatus(string.Empty, AppTheme.TextMuted);
+            RefreshPanels();
+        }
+
+        private void FindNextInMemory()
+        {
+            if (!MemorySearch.TryParseHexPattern(_searchBox.Text, out byte[] pattern))
+            {
+                SetMemoryStatus("Некорректный HEX-шаблон", AppTheme.Red);
+                return;
+            }
+
+            int found = MemorySearch.FindNext(_memory.Capture(), pattern, _lastFound);
+            if (found < 0)
+            {
+                _lastFound = -1;
+                SetMemoryStatus("Не найдено: " + BitConverter.ToString(pattern).Replace("-", " "), AppTheme.Amber);
+                return;
+            }
+
+            _lastFound = found;
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            _memoryTop = Math.Max(0, found - 16);
+            _highlightAddress = found;
+            SetMemoryStatus("Найдено: " + found.ToString("X6") + "h", AppTheme.Green);
+            RefreshPanels();
+        }
+
+        private void SetMemoryStatus(string text, Color color)
+        {
+            if (_memoryStatus == null) return;
+            _memoryStatus.ForeColor = color;
+            _memoryStatus.Text = text;
+        }
+
+        private void ApplyMemoryHighlight()
+        {
+            if (_highlightAddress < _dumpStart || _highlightAddress >= _dumpStart + 12 * 16) return;
+
+            int offset = _highlightAddress - _dumpStart;
+            int line = offset / 16;
+            int column = offset % 16;
+            int position = line * 73 + 6 + column * 3;
+            if (position + 2 > _memoryView.TextLength) return;
+
+            _memoryView.Select(position, 2);
+            _memoryView.ScrollToCaret();
+        }
+
+        private void EditRegister(int index)
+        {
+            ushort current = GetRegister16(index);
+            using (var dialog = new ArchHexPromptDialog(RegisterNames[index], current, 4))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                SetRegister16(index, (ushort)dialog.Value);
+            }
+            RefreshPanels();
+        }
+
+        private ushort GetRegister16(int index)
+        {
+            I8086CpuState state = _cpu.State;
+            switch (index)
+            {
+                case 0: return state.AX;
+                case 1: return state.BX;
+                case 2: return state.CX;
+                case 3: return state.DX;
+                case 4: return state.SI;
+                case 5: return state.DI;
+                case 6: return state.BP;
+                case 7: return state.SP;
+                case 8: return state.CS;
+                case 9: return state.DS;
+                case 10: return state.ES;
+                case 11: return state.SS;
+                case 12: return state.IP;
+                default: return state.Flags;
+            }
+        }
+
+        private void SetRegister16(int index, ushort value)
+        {
+            I8086CpuState state = _cpu.State;
+            switch (index)
+            {
+                case 0: state.AX = value; break;
+                case 1: state.BX = value; break;
+                case 2: state.CX = value; break;
+                case 3: state.DX = value; break;
+                case 4: state.SI = value; break;
+                case 5: state.DI = value; break;
+                case 6: state.BP = value; break;
+                case 7: state.SP = value; break;
+                case 8: state.CS = value; break;
+                case 9: state.DS = value; break;
+                case 10: state.ES = value; break;
+                case 11: state.SS = value; break;
+                case 12: state.IP = value; break;
+                default: state.Flags = value; break;
+            }
         }
 
         private Control BuildOutputCard()
@@ -665,15 +962,23 @@ T2:     db      0, 0, '$'
             }
 
             _memoryView.Text = BuildMemoryDump();
+            ApplyMemoryHighlight();
         }
 
         private string BuildMemoryDump()
         {
-            I8086CpuState state = _cpu.State;
-            int linear = (state.CS << 4) + state.IP;
-            int start = linear - 16;
-            if (start < 0)
-                start = 0;
+            int start;
+            if (_followMemory)
+            {
+                I8086CpuState state = _cpu.State;
+                int linear = (state.CS << 4) + state.IP;
+                start = Math.Max(0, linear - 16);
+            }
+            else
+            {
+                start = Math.Max(0, _memoryTop);
+            }
+            _dumpStart = start;
 
             StringBuilder builder = new StringBuilder();
             for (int row = 0; row < 12; row++)
@@ -693,6 +998,91 @@ T2:     db      0, 0, '$'
             }
 
             return builder.ToString();
+        }
+    }
+
+    /// <summary>Small hex editor for one architecture register value.</summary>
+    internal sealed class ArchHexPromptDialog : Form
+    {
+        private readonly TextBox _box;
+        private readonly int _digits;
+
+        public ulong Value { get; private set; }
+
+        public ArchHexPromptDialog(string name, ulong current, int digits)
+        {
+            _digits = digits;
+            Text = "Изменить регистр " + name;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            BackColor = AppTheme.Surface;
+            ForeColor = AppTheme.Text;
+            Font = AppTheme.UiFont;
+            ClientSize = new Size(290, 138);
+
+            Label label = AppTheme.Label(
+                "Значение (hex, " + digits + " цифр):", AppTheme.TextMuted, AppTheme.SmallFont);
+            label.Location = new Point(16, 14);
+            Controls.Add(label);
+
+            _box = new TextBox
+            {
+                Text = current.ToString("X" + digits, CultureInfo.InvariantCulture),
+                Location = new Point(16, 36),
+                Width = 160,
+                BackColor = AppTheme.EditorBackground,
+                ForeColor = AppTheme.Text,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = AppTheme.MonoFont
+            };
+            _box.SelectAll();
+            Controls.Add(_box);
+
+            var ok = new UiButton
+            {
+                Text = "OK",
+                Kind = UiButtonKind.Primary,
+                Width = 90,
+                Height = 30,
+                Location = new Point(96, 94)
+            };
+            var cancel = new UiButton
+            {
+                Text = "Отмена",
+                Kind = UiButtonKind.Secondary,
+                Width = 90,
+                Height = 30,
+                Location = new Point(190, 94),
+                DialogResult = DialogResult.Cancel
+            };
+            ok.Click += (sender, args) =>
+            {
+                string text = (_box.Text ?? string.Empty).Trim().TrimEnd('h', 'H');
+                if (text.Length > 0 && text.Length <= _digits &&
+                    ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value))
+                {
+                    Value = value;
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                else
+                {
+                    _box.BackColor = Color.FromArgb(76, 36, 42);
+                }
+            };
+            AcceptButton = ok;
+            CancelButton = cancel;
+            Controls.Add(ok);
+            Controls.Add(cancel);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            AppTheme.EnableDarkTitleBar(this);
         }
     }
 }

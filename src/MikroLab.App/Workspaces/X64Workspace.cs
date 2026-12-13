@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -44,6 +45,20 @@ namespace MikroLab.App.Workspaces
         private readonly TextBox _memoryView;
         private readonly Label _statusLabel;
         private readonly SplitContainer _split;
+
+        private TextBox _gotoBox;
+        private TextBox _searchBox;
+        private Label _memoryStatus;
+        private ToggleSwitch _followPc;
+        private TableLayoutPanel _inspectorRoot;
+        private bool _splitterCustom;
+        private bool _followMemory = true;
+        private ulong _memoryTop;
+        private ulong _dumpStart;
+        private long _highlightAddress = -1;
+        private long _lastFound = -1;
+        private int _outputHeight = 150;
+        private readonly MikroLabSettings.StudioLayoutSettings _layout = MikroLabSettings.LoadLayout();
 
         private readonly BreakpointSet _breakpoints = new BreakpointSet();
         private long _skipBreakpoint = -1;
@@ -99,6 +114,11 @@ namespace MikroLab.App.Workspaces
                 Dock = DockStyle.Fill,
                 BackColor = AppTheme.Border
             };
+            _split.SplitterMoved += (sender, args) =>
+            {
+                _splitterCustom = true;
+                SaveArchLayout();
+            };
             _split.Panel1.Controls.Add(_editor);
             _split.Panel2.Controls.Add(BuildInspector());
 
@@ -132,6 +152,21 @@ namespace MikroLab.App.Workspaces
                 _split.Panel1MinSize = minLeft;
             if (_split.Panel2MinSize != minRight)
                 _split.Panel2MinSize = minRight;
+
+            if (_splitterCustom)
+            {
+                int clamped = Math.Max(minLeft, Math.Min(_split.Width - minRight, _split.SplitterDistance));
+                if (clamped != _split.SplitterDistance) _split.SplitterDistance = clamped;
+                return;
+            }
+
+            if (_layout.ArchSplitFraction > 0.05 && _layout.ArchSplitFraction < 0.95)
+            {
+                _splitterCustom = true;
+                int restored = (int)(_split.Width * _layout.ArchSplitFraction);
+                _split.SplitterDistance = Math.Max(minLeft, Math.Min(_split.Width - minRight, restored));
+                return;
+            }
 
             int right = Math.Max(minRight, Math.Min(340, (int)(_split.Width * 0.45)));
             int desired = Math.Max(minLeft, _split.Width - right);
@@ -203,19 +238,24 @@ namespace MikroLab.App.Workspaces
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4,
+                RowCount = 5,
                 BackColor = AppTheme.Window,
                 Padding = new Padding(10)
             };
+            _inspectorRoot = root;
+            if (_layout.ArchOutputHeight >= 70 && _layout.ArchOutputHeight <= 400)
+                _outputHeight = _layout.ArchOutputHeight;
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, _outputHeight));
 
             root.Controls.Add(BuildRegisterCard(), 0, 0);
             root.Controls.Add(BuildSegmentCard(), 0, 1);
-            root.Controls.Add(MakeCard("Память (RIP)", _memoryView), 0, 2);
-            root.Controls.Add(MakeCard("Вывод программы (DOS)", _consoleView), 0, 3);
+            root.Controls.Add(BuildMemoryCard(), 0, 2);
+            root.Controls.Add(MakeOutputSplitter(), 0, 3);
+            root.Controls.Add(MakeCard("Вывод программы (DOS)", _consoleView), 0, 4);
             return root;
         }
 
@@ -268,6 +308,8 @@ namespace MikroLab.App.Workspaces
                 value.Dock = DockStyle.Fill;
                 value.TextAlign = ContentAlignment.MiddleLeft;
                 _registerValues[i] = value;
+                int registerIndex = i;
+                value.DoubleClick += (sender, args) => EditRegister64(registerIndex);
 
                 grid.Controls.Add(name, column, row);
                 grid.Controls.Add(value, column + 1, row);
@@ -286,6 +328,8 @@ namespace MikroLab.App.Workspaces
                 value.Dock = DockStyle.Fill;
                 value.TextAlign = ContentAlignment.MiddleLeft;
                 _specialValues[i] = value;
+                int specialIndex = 16 + i;
+                value.DoubleClick += (sender, args) => EditRegister64(specialIndex);
 
                 grid.Controls.Add(name, i * 2, 4);
                 grid.Controls.Add(value, i * 2 + 1, 4);
@@ -682,26 +726,311 @@ message: db      'RAX = ', '$'
             }
 
             _memoryView.Text = BuildMemoryDump();
+            ApplyMemoryHighlight();
+        }
+
+        private void SaveArchLayout()
+        {
+            var layout = MikroLabSettings.LoadLayout();
+            if (_split != null && _split.Width > 0)
+                layout.ArchSplitFraction = (double)_split.SplitterDistance / _split.Width;
+            layout.ArchOutputHeight = _outputHeight;
+            MikroLabSettings.SaveLayout(layout);
+        }
+
+        private Panel MakeOutputSplitter()
+        {
+            var splitter = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppTheme.BorderSoft,
+                Cursor = Cursors.SizeNS,
+                Margin = new Padding(0)
+            };
+            int startY = 0;
+            int startHeight = 0;
+            bool dragging = false;
+            splitter.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                dragging = true;
+                startY = MousePosition.Y;
+                startHeight = (int)_inspectorRoot.RowStyles[4].Height;
+                splitter.Capture = true;
+            };
+            splitter.MouseMove += (sender, args) =>
+            {
+                if (!dragging) return;
+                int height = Math.Max(70, Math.Min(400, startHeight - (MousePosition.Y - startY)));
+                _inspectorRoot.SuspendLayout();
+                _inspectorRoot.RowStyles[4].Height = height;
+                _inspectorRoot.ResumeLayout(false);
+                _inspectorRoot.Invalidate(true);
+                _outputHeight = height;
+            };
+            splitter.MouseUp += (sender, args) =>
+            {
+                dragging = false;
+                SaveArchLayout();
+                _inspectorRoot.Refresh();
+            };
+            return splitter;
+        }
+
+        private static TextBox MakeSmallBox(string text, int width)
+        {
+            return new TextBox
+            {
+                Text = text,
+                Width = width,
+                Height = 24,
+                BackColor = AppTheme.EditorBackground,
+                ForeColor = AppTheme.Text,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = AppTheme.MonoSmall,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+        }
+
+        private static UiButton MakeToolbarButton(string text, Action action, int width)
+        {
+            var button = new UiButton
+            {
+                Text = text,
+                Kind = UiButtonKind.Ghost,
+                Width = width,
+                Height = 24,
+                Font = AppTheme.SmallFont,
+                Margin = new Padding(0, 0, 8, 0)
+            };
+            button.Click += (sender, args) => action();
+            return button;
+        }
+
+        private Control BuildMemoryCard()
+        {
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.Transparent,
+                Padding = new Padding(6, 2, 6, 6),
+                Margin = new Padding(0)
+            };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            _gotoBox = MakeSmallBox("400000", 76);
+            _gotoBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter) { args.SuppressKeyPress = true; GoToMemoryAddress(); }
+            };
+            toolbar.Controls.Add(_gotoBox);
+            toolbar.Controls.Add(MakeToolbarButton("Перейти", GoToMemoryAddress, 64));
+
+            _searchBox = MakeSmallBox("48 8B", 80);
+            _searchBox.KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.Enter) { args.SuppressKeyPress = true; FindNextInMemory(); }
+            };
+            toolbar.Controls.Add(_searchBox);
+            toolbar.Controls.Add(MakeToolbarButton("Найти", FindNextInMemory, 62));
+
+            _followPc = new ToggleSwitch
+            {
+                Text = "За RIP",
+                Checked = true,
+                Width = 84,
+                Height = 24,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+            _followPc.CheckedChanged += (sender, args) =>
+            {
+                _followMemory = _followPc.Checked;
+                if (_followMemory) _highlightAddress = -1;
+                RefreshPanels();
+            };
+            toolbar.Controls.Add(_followPc);
+
+            _memoryStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallFont);
+            _memoryStatus.Margin = new Padding(2, 5, 0, 0);
+            toolbar.Controls.Add(_memoryStatus);
+
+            layout.Controls.Add(toolbar, 0, 0);
+            layout.Controls.Add(_memoryView, 0, 1);
+            return MakeCard("Память (RIP)", layout);
+        }
+
+        private void GoToMemoryAddress()
+        {
+            string text = (_gotoBox.Text ?? string.Empty).Trim().TrimEnd('h', 'H');
+            if (!ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong address))
+            {
+                SetMemoryStatus("Адрес — hex, например 400000", AppTheme.Red);
+                return;
+            }
+
+            _memoryTop = address;
+            _highlightAddress = -1;
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            SetMemoryStatus(string.Empty, AppTheme.TextMuted);
+            RefreshPanels();
+        }
+
+        private void FindNextInMemory()
+        {
+            if (!MemorySearch.TryParseHexPattern(_searchBox.Text, out byte[] pattern))
+            {
+                SetMemoryStatus("Некорректный HEX-шаблон", AppTheme.Red);
+                return;
+            }
+
+            if (!FindNextInSparseMemory(pattern, out ulong found))
+            {
+                _lastFound = -1;
+                SetMemoryStatus("Не найдено: " + BitConverter.ToString(pattern).Replace("-", " "), AppTheme.Amber);
+                return;
+            }
+
+            _lastFound = (long)found;
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            _memoryTop = found >= 16 ? found - 16 : 0;
+            _highlightAddress = (long)found;
+            SetMemoryStatus("Найдено: " + found.ToString("X8") + "h", AppTheme.Green);
+            RefreshPanels();
+        }
+
+        private bool FindNextInSparseMemory(byte[] pattern, out ulong address)
+        {
+            X64MemorySnapshot snapshot = _memory.Capture();
+            var order = new int[snapshot.PageNumbers.Length];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            Array.Sort(order, (a, b) => snapshot.PageNumbers[a].CompareTo(snapshot.PageNumbers[b]));
+
+            ulong start = _lastFound < 0 ? 0UL : (ulong)_lastFound + 1;
+            foreach (int index in order)
+            {
+                ulong pageBase = (ulong)(uint)snapshot.PageNumbers[index] << 12;
+                byte[] data = snapshot.PageData[index];
+                int from = start > pageBase ? (int)Math.Min((ulong)data.Length, start - pageBase) : 0;
+                int found = MemorySearch.Find(data, pattern, from);
+                if (found >= 0)
+                {
+                    address = pageBase + (ulong)found;
+                    return true;
+                }
+            }
+
+            foreach (int index in order)
+            {
+                ulong pageBase = (ulong)(uint)snapshot.PageNumbers[index] << 12;
+                byte[] data = snapshot.PageData[index];
+                int found = MemorySearch.Find(data, pattern, 0);
+                if (found >= 0 && pageBase + (ulong)found < start)
+                {
+                    address = pageBase + (ulong)found;
+                    return true;
+                }
+            }
+
+            address = 0;
+            return false;
+        }
+
+        private void SetMemoryStatus(string text, Color color)
+        {
+            if (_memoryStatus == null) return;
+            _memoryStatus.ForeColor = color;
+            _memoryStatus.Text = text;
+        }
+
+        private void ApplyMemoryHighlight()
+        {
+            if (_highlightAddress < 0) return;
+            ulong address = (ulong)_highlightAddress;
+            if (address < _dumpStart || address >= _dumpStart + 12 * 16) return;
+
+            int offset = (int)(address - _dumpStart);
+            int line = offset / 16;
+            int column = offset % 16;
+            int position = line * 77 + 10 + column * 3;
+            if (position + 2 > _memoryView.TextLength) return;
+
+            _memoryView.Select(position, 2);
+            _memoryView.ScrollToCaret();
+        }
+
+        private void EditRegister64(int index)
+        {
+            string name;
+            ulong current;
+            int digits;
+            if (index < 16)
+            {
+                name = RegisterNames[index];
+                current = _cpu.State.GetGpr(index);
+                digits = 16;
+            }
+            else if (index == 16)
+            {
+                name = "RIP";
+                current = _cpu.State.RIP;
+                digits = 16;
+            }
+            else
+            {
+                name = "RFLAGS";
+                current = _cpu.State.Flags;
+                digits = 4;
+            }
+
+            using (var dialog = new ArchHexPromptDialog(name, current, digits))
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+                if (index < 16) _cpu.State.SetGpr(index, dialog.Value);
+                else if (index == 16) _cpu.State.RIP = dialog.Value;
+                else _cpu.State.Flags = (ushort)dialog.Value;
+            }
+            RefreshPanels();
         }
 
         private string BuildMemoryDump()
         {
-            int linear = (int)_cpu.State.RIP;
-            int start = linear - 16;
-            if (start < 0)
-                start = 0;
+            ulong start;
+            if (_followMemory)
+            {
+                ulong rip = _cpu.State.RIP;
+                start = rip >= 16 ? rip - 16 : 0;
+            }
+            else
+            {
+                start = _memoryTop;
+            }
+            _dumpStart = start;
 
             StringBuilder builder = new StringBuilder();
             for (int row = 0; row < 12; row++)
             {
-                int address = start + row * 16;
+                ulong address = start + (ulong)(row * 16);
                 builder.Append(address.ToString("X8")).Append('h');
                 for (int i = 0; i < 16; i++)
-                    builder.Append(' ').Append(_memory.ReadByte((ulong)(address + i)).ToString("X2"));
+                    builder.Append(' ').Append(_memory.ReadByte(address + (ulong)i).ToString("X2"));
                 builder.Append("  ");
                 for (int i = 0; i < 16; i++)
                 {
-                    byte value = _memory.ReadByte((ulong)(address + i));
+                    byte value = _memory.ReadByte(address + (ulong)i);
                     builder.Append(value >= 32 && value < 127 ? (char)value : '.');
                 }
 
