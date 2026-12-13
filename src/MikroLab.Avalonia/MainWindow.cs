@@ -678,6 +678,20 @@ namespace MikroLab.Studio
             bool shift = (modifiers & KeyModifiers.Shift) != 0;
             bool alt = (modifiers & KeyModifiers.Alt) != 0;
 
+            if (control && e.Key == Key.F && _workspace == Workspace.Studio)
+            {
+                _studio.HostFocusMemorySearch();
+                e.Handled = true;
+                return;
+            }
+
+            if (!control && !alt && e.Key == Key.F3 && _workspace == Workspace.Studio)
+            {
+                _studio.HostSearchNextInMemory();
+                e.Handled = true;
+                return;
+            }
+
             if (!control && !alt)
             {
                 switch (e.Key)

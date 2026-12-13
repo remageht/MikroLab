@@ -46,6 +46,7 @@ namespace MikroLab.Studio.Workspaces
         private double _savedInspectorWidth = 320;
         private double _savedMemoryWidth = 480;
         private double _savedOutputHeight = 166;
+        private readonly MikroLabSettings.StudioLayoutSettings _layout = MikroLabSettings.LoadLayout();
         private readonly UiButton[] _inspectorTabs;
         private readonly TextBlock _fileLabel;
         private readonly TextBlock _dirtyLabel;
@@ -398,6 +399,7 @@ namespace MikroLab.Studio.Workspaces
             };
 
             Content = root;
+            ApplyLayout(inspectorCard, memoryCard);
 
             _host.Output += SafeLog;
             _host.CpuProfileChanged += profile =>
@@ -829,7 +831,8 @@ namespace MikroLab.Studio.Workspaces
                 Cursor = new Cursor(StandardCursorType.SizeWestEast)
             };
             splitter.PointerPressed += (sender, args) => onDragStart();
-            splitter.DoubleTapped += (sender, args) => toggleCollapsed();
+            splitter.PointerReleased += (sender, args) => SaveLayoutState();
+            splitter.DoubleTapped += (sender, args) => { toggleCollapsed(); SaveLayoutState(); };
             return splitter;
         }
 
@@ -842,8 +845,72 @@ namespace MikroLab.Studio.Workspaces
                 Background = AppTheme.Brush(AppTheme.BorderSoft),
                 Cursor = new Cursor(StandardCursorType.SizeNorthSouth)
             };
-            splitter.DoubleTapped += (sender, args) => ToggleOutputCollapsed();
+            splitter.PointerReleased += (sender, args) => SaveLayoutState();
+            splitter.DoubleTapped += (sender, args) => { ToggleOutputCollapsed(); SaveLayoutState(); };
             return splitter;
+        }
+
+        private void ApplyLayout(Control inspectorCard, Control memoryCard)
+        {
+            if (_layout.InspectorWidth > 0)
+            {
+                double width = Math.Max(240, Math.Min(640, _layout.InspectorWidth));
+                _rootGrid.ColumnDefinitions[0].Width = new GridLength(width);
+                _savedInspectorWidth = width;
+                _inspectorCustomWidth = true;
+            }
+
+            if (_layout.MemoryWidth > 0)
+            {
+                double width = Math.Max(300, Math.Min(820, _layout.MemoryWidth));
+                _rootGrid.ColumnDefinitions[4].Width = new GridLength(width);
+                _savedMemoryWidth = width;
+                _memoryCustomWidth = true;
+            }
+
+            if (_layout.OutputHeight > 0)
+            {
+                double height = Math.Max(70, Math.Min(600, _layout.OutputHeight));
+                _leftGrid.RowDefinitions[4].Height = new GridLength(height);
+                _savedOutputHeight = height;
+            }
+
+            if (_layout.InspectorCollapsed)
+            {
+                ToggleInspectorCollapsed();
+                inspectorCard.IsVisible = false;
+            }
+
+            if (_layout.MemoryCollapsed)
+            {
+                ToggleMemoryCollapsed();
+                memoryCard.IsVisible = false;
+            }
+        }
+
+        private void SaveLayoutState()
+        {
+            if (_rootGrid == null || _leftGrid == null) return;
+
+            MikroLabSettings.StudioLayoutSettings layout = MikroLabSettings.LoadLayout();
+            layout.InspectorWidth = (int)(_inspectorCollapsed
+                ? _savedInspectorWidth
+                : _rootGrid.ColumnDefinitions[0].Width.IsAbsolute
+                    ? _rootGrid.ColumnDefinitions[0].Width.Value
+                    : _savedInspectorWidth);
+            layout.MemoryWidth = (int)(_memoryCollapsed
+                ? _savedMemoryWidth
+                : _rootGrid.ColumnDefinitions[4].Width.IsAbsolute
+                    ? _rootGrid.ColumnDefinitions[4].Width.Value
+                    : _savedMemoryWidth);
+            layout.OutputHeight = (int)(_outputCollapsed
+                ? _savedOutputHeight
+                : _leftGrid.RowDefinitions[4].Height.IsAbsolute
+                    ? _leftGrid.RowDefinitions[4].Height.Value
+                    : _savedOutputHeight);
+            layout.InspectorCollapsed = _inspectorCollapsed;
+            layout.MemoryCollapsed = _memoryCollapsed;
+            MikroLabSettings.SaveLayout(layout);
         }
 
         private void ToggleInspectorCollapsed()
@@ -980,6 +1047,8 @@ namespace MikroLab.Studio.Workspaces
         public Task HostShowDebugPointsAsync() => DebugPointsDialog.ShowAsync(Owner, _host);
         public void HostSetFontScale(int percent) => _editor.SetFontScale(percent);
         public void HostSelectInspector(int index) => SelectInspector(index);
+        public void HostFocusMemorySearch() => _memory.FocusSearch();
+        public void HostSearchNextInMemory() => _memory.SearchNext();
         public Task HostNewAsync() { NewDocumentAsync(); return Task.CompletedTask; }
         public Task HostOpenAsync() { OpenDocumentAsync(); return Task.CompletedTask; }
         public Task HostSaveAsync() => SaveDocumentAsync();

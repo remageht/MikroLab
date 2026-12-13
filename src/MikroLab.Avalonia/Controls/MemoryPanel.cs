@@ -47,6 +47,8 @@ namespace MikroLab.Studio.Controls
 
         public event Action<ushort, byte> ByteEditRequested;
 
+        public event Action SearchNextRequested;
+
         public bool FollowPc
         {
             get => _followPc;
@@ -236,6 +238,13 @@ namespace MikroLab.Studio.Controls
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (e.Key == Key.F3)
+            {
+                SearchNextRequested?.Invoke();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Enter && _selectedAddress >= 0)
             {
                 _ = EditByteAsync((ushort)_selectedAddress);
@@ -577,6 +586,7 @@ namespace MikroLab.Studio.Controls
             Grid.SetRow(searchBar, 2);
 
             _hex = new HexViewer();
+            _hex.SearchNextRequested += FindNextSearch;
             _hex.ByteEditRequested += (address, value) =>
             {
                 if (_snapshot == null) return;
@@ -622,6 +632,14 @@ namespace MikroLab.Studio.Controls
         {
             _followPc.Checked = follow;
         }
+
+        public void FocusSearch()
+        {
+            _searchBox.Focus();
+            _searchBox.SelectAll();
+        }
+
+        public void SearchNext() => FindNextSearch();
 
         private void GoToAddress()
         {

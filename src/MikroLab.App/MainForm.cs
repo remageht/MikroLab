@@ -830,6 +830,12 @@ namespace MikroLab.App
                 case Keys.Control | Keys.B:
                     ShowDebugPoints();
                     return true;
+                case Keys.Control | Keys.F:
+                    if (_workspace == Workspace.Studio) _studio.HostFocusMemorySearch();
+                    return true;
+                case Keys.F3:
+                    if (_workspace == Workspace.Studio) _studio.HostSearchNextInMemory();
+                    return true;
                 case Keys.Control | Keys.F10:
                     StepBack();
                     return true;

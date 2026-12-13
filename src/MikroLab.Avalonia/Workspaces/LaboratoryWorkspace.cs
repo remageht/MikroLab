@@ -358,6 +358,18 @@ namespace MikroLab.Studio.Workspaces
             Grid.SetColumn(labSplitter, 1);
             root.ColumnDefinitions[0].MinWidth = 260;
 
+            var savedLayout = MikroLabSettings.LoadLayout();
+            if (savedLayout.LabListWidth >= 260 && savedLayout.LabListWidth <= 640)
+                root.ColumnDefinitions[0].Width = new GridLength(savedLayout.LabListWidth);
+
+            labSplitter.PointerReleased += (sender, args) =>
+            {
+                var layout = MikroLabSettings.LoadLayout();
+                if (root.ColumnDefinitions[0].Width.IsAbsolute)
+                    layout.LabListWidth = (int)root.ColumnDefinitions[0].Width.Value;
+                MikroLabSettings.SaveLayout(layout);
+            };
+
             var rightCard = AppTheme.Card(rightLayout, new Thickness(0), AppTheme.Surface);
             root.Children.Add(rightCard);
             Grid.SetColumn(rightCard, 2);
@@ -408,7 +420,42 @@ namespace MikroLab.Studio.Workspaces
             _description.Text = lab.Summary + "\n\n" + lab.Description;
             _wasHalted = _host.State == RunState.Halted;
             _host.SwitchCpuProfile(LabCatalog.ProfileFor(lab));
+            ApplySimulatedBenchState(lab);
             UpdateCheckSummary(lab);
+        }
+
+        /// <summary>
+        /// Applies the same deterministic bench state the CLI uses for the
+        /// device labs, so «Проверить» passes out of the box: lab 5 gets
+        /// SA1+SA3 on, lab 6 gets ADC channel 2 at 5.0 V, lab 7 gets the
+        /// keyboard key in row 1, column 2 ("7", code 07h) held down.
+        /// The student can still move every control afterwards.
+        /// </summary>
+        private void ApplySimulatedBenchState(LabDefinition lab)
+        {
+            string digits = string.Empty;
+            foreach (char c in lab.Number)
+            {
+                if (char.IsDigit(c)) digits += c;
+            }
+            if (!int.TryParse(digits, out int number)) return;
+
+            switch (number)
+            {
+                case 5:
+                    _host.WithMachine(machine =>
+                    {
+                        machine.Ppi.Tumbler1 = true;
+                        machine.Ppi.Tumbler3 = true;
+                    });
+                    break;
+                case 6:
+                    _host.WithMachine(machine => machine.Analog.SetChannel(2, 5.0));
+                    break;
+                case 7:
+                    _host.SetKeyState(1, 2, true);
+                    break;
+            }
         }
 
         private void UpdateCheckSummary(LabDefinition lab)

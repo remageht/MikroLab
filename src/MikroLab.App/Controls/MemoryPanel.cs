@@ -878,6 +878,14 @@ namespace MikroLab.App.Controls
             _followPc.Checked = follow;
         }
 
+        public void FocusSearch()
+        {
+            _searchBox.Focus();
+            _searchBox.SelectAll();
+        }
+
+        public void SearchNext() => FindNextSearch();
+
         private void GoToAddress()
         {
             string text = (_addressBox.Text ?? string.Empty).Trim();

@@ -41,6 +41,7 @@ namespace MikroLab.App.Workspaces
         private float _savedInspectorWidth = 320f;
         private float _savedMemoryWidth = 480f;
         private float _savedOutputHeight = 166f;
+        private readonly MikroLabSettings.StudioLayoutSettings _layout = MikroLabSettings.LoadLayout();
         private readonly Label _fileLabel;
         private readonly Label _dirtyLabel;
         private readonly Label _cursorLabel;
@@ -462,6 +463,50 @@ namespace MikroLab.App.Workspaces
             LoadSample(0, false);
             UpdateButtons();
             ApplyResponsiveLayout();
+            ApplyLayout();
+        }
+
+        private void ApplyLayout()
+        {
+            if (_layout.InspectorWidth > 0)
+            {
+                int width = Math.Max(240, Math.Min(640, _layout.InspectorWidth));
+                _rootLayout.ColumnStyles[0].Width = width;
+                _savedInspectorWidth = width;
+                _inspectorCustomWidth = true;
+            }
+
+            if (_layout.MemoryWidth > 0)
+            {
+                int width = Math.Max(300, Math.Min(820, _layout.MemoryWidth));
+                _rootLayout.ColumnStyles[4].Width = width;
+                _savedMemoryWidth = width;
+                _memoryCustomWidth = true;
+            }
+
+            if (_layout.OutputHeight > 0)
+            {
+                int height = Math.Max(70, Math.Min(600, _layout.OutputHeight));
+                _leftLayout.RowStyles[3].Height = height;
+                _savedOutputHeight = height;
+            }
+
+            if (_layout.InspectorCollapsed) ToggleInspectorCollapsed();
+            if (_layout.MemoryCollapsed) ToggleMemoryCollapsed();
+        }
+
+        private void SaveLayoutState()
+        {
+            MikroLabSettings.StudioLayoutSettings layout = MikroLabSettings.LoadLayout();
+            layout.InspectorWidth = (int)(_inspectorCollapsed
+                ? _savedInspectorWidth : _rootLayout.ColumnStyles[0].Width);
+            layout.MemoryWidth = (int)(_memoryCollapsed
+                ? _savedMemoryWidth : _rootLayout.ColumnStyles[4].Width);
+            layout.OutputHeight = (int)(_outputCollapsed
+                ? _savedOutputHeight : _leftLayout.RowStyles[3].Height);
+            layout.InspectorCollapsed = _inspectorCollapsed;
+            layout.MemoryCollapsed = _memoryCollapsed;
+            MikroLabSettings.SaveLayout(layout);
         }
 
         /// <summary>
@@ -547,9 +592,10 @@ namespace MikroLab.App.Workspaces
             splitter.MouseUp += (sender, args) =>
             {
                 dragging = false;
+                SaveLayoutState();
                 _rootLayout.Refresh();
             };
-            splitter.MouseDoubleClick += (sender, args) => { toggleCollapsed(); _rootLayout.Refresh(); };
+            splitter.MouseDoubleClick += (sender, args) => { toggleCollapsed(); SaveLayoutState(); _rootLayout.Refresh(); };
             splitter.Paint += (sender, args) =>
             {
                 int cx = splitter.Width / 2;
@@ -602,9 +648,10 @@ namespace MikroLab.App.Workspaces
             splitter.MouseUp += (sender, args) =>
             {
                 dragging = false;
+                SaveLayoutState();
                 _leftLayout.Refresh();
             };
-            splitter.MouseDoubleClick += (sender, args) => { ToggleOutputCollapsed(); _leftLayout.Refresh(); };
+            splitter.MouseDoubleClick += (sender, args) => { ToggleOutputCollapsed(); SaveLayoutState(); _leftLayout.Refresh(); };
             splitter.Paint += (sender, args) =>
             {
                 int cx = splitter.Width / 2;
@@ -1161,6 +1208,8 @@ namespace MikroLab.App.Workspaces
         public void HostRunTo(ushort address) => RunToAddress();
         public void HostShowDebugPoints() => ShowDebugPoints();
         public void HostSelectInspector(int index) => SelectInspector(index);
+        public void HostFocusMemorySearch() => _memory.FocusSearch();
+        public void HostSearchNextInMemory() => _memory.SearchNext();
         public void HostSetFontScale(int percent) => _editor.SetFontScale(percent);
         public void HostNew() => NewDocument();
         public void HostOpen() => OpenDocument();

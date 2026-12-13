@@ -38,6 +38,56 @@ namespace MikroLab.Presentation
 
         public bool ShowDevices { get; set; } = true;
 
+        /// <summary>
+        /// Panel sizes chosen by dragging splitters in the Studio and
+        /// Laboratory workspaces. Stored in a separate file from the main
+        /// settings so a shell can save its layout without a stale settings
+        /// instance overwriting the other shell's values.
+        /// </summary>
+        public sealed class StudioLayoutSettings
+        {
+            public int InspectorWidth { get; set; } = 320;
+            public int MemoryWidth { get; set; } = 480;
+            public int OutputHeight { get; set; } = 166;
+            public int LabListWidth { get; set; } = 370;
+            public bool InspectorCollapsed { get; set; }
+            public bool MemoryCollapsed { get; set; }
+        }
+
+        public static string LayoutPath =>
+            Path.Combine(Path.GetDirectoryName(SettingsPath) ?? string.Empty, "studio-layout.json");
+
+        public static StudioLayoutSettings LoadLayout()
+        {
+            try
+            {
+                if (!File.Exists(LayoutPath))
+                    return new StudioLayoutSettings();
+
+                StudioLayoutSettings layout =
+                    JsonSerializer.Deserialize<StudioLayoutSettings>(File.ReadAllText(LayoutPath), Options);
+                return layout ?? new StudioLayoutSettings();
+            }
+            catch
+            {
+                return new StudioLayoutSettings();
+            }
+        }
+
+        public static void SaveLayout(StudioLayoutSettings layout)
+        {
+            if (layout == null) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath));
+                File.WriteAllText(LayoutPath, JsonSerializer.Serialize(layout, Options));
+            }
+            catch
+            {
+                // настройки не критичны: молча продолжаем работу
+            }
+        }
+
         private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
         {
             WriteIndented = true
