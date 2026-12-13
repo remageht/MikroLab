@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MikroLab.Core.Assembler;
@@ -16,6 +18,7 @@ using MikroLab.Core.Debugging;
 using MikroLab.Core.Memory;
 using MikroLab.Presentation;
 using MikroLab.Studio.Controls;
+using MikroLab.Studio.Dialogs;
 using MikroLab.Presentation.Services;
 using MikroLab.Studio.Services;
 
@@ -71,6 +74,23 @@ namespace MikroLab.Studio.Workspaces
         private bool _assemblyFailed;
         private string _assembledSource;
         private int _assembledBytes;
+        private TextBox _gotoBox;
+        private TextBox _searchBox;
+        private TextBlock _memoryStatus;
+        private MikroLab.Studio.Controls.ToggleSwitch _followPc;
+        private Grid _rootGrid;
+        private Grid _leftGrid;
+        private Grid _inspectorGrid;
+        private bool _rightCustomWidth;
+        private bool _followMemory = true;
+        private int _memoryTop16;
+        private ulong _memoryTop64;
+        private int _dumpStart16;
+        private ulong _dumpStart64;
+        private long _highlightAddress = -1;
+        private long _lastFound16 = -1;
+        private long _lastFound64 = -1;
+        private readonly MikroLabSettings.StudioLayoutSettings _layout = MikroLabSettings.LoadLayout();
 
         public ArchitectureWorkspace(ArchitectureKind kind, IAvaloniaFileService files)
         {
@@ -90,27 +110,42 @@ namespace MikroLab.Studio.Workspaces
 
             var root = new Grid
             {
-                ColumnDefinitions = ColumnDefinitions.Parse("*,560"),
+                ColumnDefinitions = ColumnDefinitions.Parse("*,6,560"),
                 ColumnSpacing = 12,
                 Margin = new Thickness(12, 10, 12, 10)
             };
+            _rootGrid = root;
             root.SizeChanged += (sender, args) =>
             {
                 double w = args.NewSize.Width;
-                if (w <= 0) return;
-                double rightWidth = w >= 1200 ? 560 : (w >= 900 ? 440 : Math.Max(260, w * 0.45));
-                root.ColumnDefinitions[1].Width = new GridLength(rightWidth);
+                if (w <= 0 || _rightCustomWidth) return;
+
+                double rightWidth;
+                if (_layout.ArchSplitFraction > 0.05 && _layout.ArchSplitFraction < 0.95)
+                {
+                    rightWidth = Math.Max(260, Math.Min(760, w * (1 - _layout.ArchSplitFraction)));
+                }
+                else
+                {
+                    rightWidth = w >= 1200 ? 560 : (w >= 900 ? 440 : Math.Max(260, w * 0.45));
+                }
+                root.ColumnDefinitions[2].Width = new GridLength(rightWidth);
             };
 
             var left = new Grid
             {
-                RowDefinitions = RowDefinitions.Parse("44,*,150")
+                RowDefinitions = RowDefinitions.Parse("Auto,*,6,150")
             };
+            _leftGrid = left;
+            left.RowDefinitions[2].MinHeight = 0;
+            left.RowDefinitions[3].MinHeight = 70;
+            if (_layout.ArchConsoleHeight >= 70 && _layout.ArchConsoleHeight <= 400)
+                left.RowDefinitions[3].Height = new GridLength(_layout.ArchConsoleHeight);
 
-            var actions = new StackPanel
+            var actions = new WrapPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 6
+                ItemHeight = 34
             };
             actions.Children.Add(MakeButton("Открыть", OpenFileAsync));
             actions.Children.Add(MakeButton("Сохранить", SaveFileAsync));
@@ -118,8 +153,8 @@ namespace MikroLab.Studio.Workspaces
             actions.Children.Add(MakeButton("Выполнить", RunProgram));
             actions.Children.Add(MakeButton("Шаг", StepOnce));
             actions.Children.Add(MakeButton("Сброс", ResetMachine));
-            actions.Children.Add(MakeButton("Дизассемблировать", ShowDisassembly));
-            actions.Children.Add(MakeButton("Код → мнемоника", ShowMachineCode));
+            actions.Children.Add(MakeButton("Дизассемблировать", ShowDisassembly, 128));
+            actions.Children.Add(MakeButton("Код → мнемоника", ShowMachineCode, 124));
             actions.Children.Add(MakeButton("Точка", ToggleCaretBreakpoint));
             actions.Children.Add(_status);
             _status.VerticalAlignment = VerticalAlignment.Center;
@@ -130,12 +165,22 @@ namespace MikroLab.Studio.Workspaces
             left.Children.Add(_editor);
             Grid.SetRow(_editor, 1);
             left.Children.Add(MakeCard("Вывод программы (DOS)", _consoleMain));
-            Grid.SetRow(left.Children[^1], 2);
+            Grid.SetRow(left.Children[^1], 3);
+
+            var consoleSplitter = MakeRowSplitter();
+            left.Children.Add(consoleSplitter);
+            Grid.SetRow(consoleSplitter, 2);
 
             root.Children.Add(left);
             Grid.SetColumn(left, 0);
-            root.Children.Add(BuildInspector());
-            Grid.SetColumn(root.Children[^1], 1);
+
+            var mainSplitter = MakeColumnSplitter(() => _rightCustomWidth = true);
+            root.Children.Add(mainSplitter);
+            Grid.SetColumn(mainSplitter, 1);
+
+            var inspector = BuildInspector();
+            root.Children.Add(inspector);
+            Grid.SetColumn(inspector, 2);
 
             Content = root;
 
@@ -174,16 +219,17 @@ namespace MikroLab.Studio.Workspaces
             return box;
         }
 
-        private UiButton MakeButton(string text, Action action)
+        private UiButton MakeButton(string text, Action action, double width = 92)
         {
             var button = new UiButton
             {
                 Text = text,
                 Kind = UiButtonKind.Ghost,
-                Width = 92,
+                Width = width,
                 Height = 30,
                 FontSize = AppTheme.SmallSize,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 4)
             };
             button.Click += action;
             return button;
@@ -212,13 +258,19 @@ namespace MikroLab.Studio.Workspaces
         {
             var root = new Grid
             {
-                RowDefinitions = RowDefinitions.Parse("236,86,*,150"),
+                RowDefinitions = RowDefinitions.Parse("236,104,*,6,150"),
                 RowSpacing = 10
             };
+            _inspectorGrid = root;
+            root.RowDefinitions[4].MinHeight = 70;
+            if (_layout.ArchOutputHeight >= 70 && _layout.ArchOutputHeight <= 400)
+                root.RowDefinitions[4].Height = new GridLength(_layout.ArchOutputHeight);
 
             var registerGrid = new Grid
             {
-                ColumnDefinitions = ColumnDefinitions.Parse("34,100,34,100,34,100,34,100"),
+                ColumnDefinitions = ColumnDefinitions.Parse(_kind == ArchitectureKind.X64
+                    ? "28,118,28,118,28,118,28,118"
+                    : "34,100,34,100,34,100,34,100"),
                 RowDefinitions = RowDefinitions.Parse("*,*,*,*,*")
             };
 
@@ -232,8 +284,14 @@ namespace MikroLab.Studio.Workspaces
                 var name = AppTheme.Label(names[i], AppTheme.TextDim, AppTheme.SmallSize);
                 name.Width = 34;
                 name.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
-                var value = AppTheme.Label("0000h", AppTheme.Text, AppTheme.MonoSize - 1, mono: true);
+                var value = AppTheme.Label("0000h", AppTheme.Text,
+                    _kind == ArchitectureKind.X64 ? AppTheme.MonoSmallSize : AppTheme.MonoSize - 1, mono: true);
                 _registerValues.Add(value);
+                int registerIndex = i;
+                value.PointerPressed += async (sender, args) =>
+                {
+                    if (args.ClickCount >= 2) await EditRegisterAsync(registerIndex);
+                };
 
                 registerGrid.Children.Add(name);
                 Grid.SetColumn(name, column);
@@ -247,8 +305,14 @@ namespace MikroLab.Studio.Workspaces
             for (int i = 0; i < special.Length; i++)
             {
                 var name = AppTheme.Label(special[i], AppTheme.TextDim, AppTheme.SmallSize);
-                var value = AppTheme.Label("0000h", AppTheme.Text, AppTheme.MonoSize - 1, mono: true);
+                var value = AppTheme.Label("0000h", AppTheme.Text,
+                    _kind == ArchitectureKind.X64 ? AppTheme.MonoSmallSize : AppTheme.MonoSize - 1, mono: true);
                 _registerValues.Add(value);
+                int specialIndex = (_kind == ArchitectureKind.X64 ? 16 : 8) + i;
+                value.PointerPressed += async (sender, args) =>
+                {
+                    if (args.ClickCount >= 2) await EditRegisterAsync(specialIndex);
+                };
 
                 registerGrid.Children.Add(name);
                 Grid.SetColumn(name, i * 2);
@@ -262,10 +326,10 @@ namespace MikroLab.Studio.Workspaces
                 ? "Регистры Intel x86-64" : "Регистры Intel 8086", registerGrid));
             Grid.SetRow(root.Children[^1], 0);
 
-            var segmentPanel = new StackPanel
+            var segmentPanel = new WrapPanel
             {
-                Spacing = 4,
-                Orientation = Orientation.Horizontal
+                Orientation = Orientation.Horizontal,
+                ItemHeight = 26
             };
             string[] segments = _kind == ArchitectureKind.X64
                 ? new[] { "CS", "DS", "ES", "FS", "GS", "SS" }
@@ -273,7 +337,9 @@ namespace MikroLab.Studio.Workspaces
             for (int i = 0; i < segments.Length; i++)
             {
                 var name = AppTheme.Label(segments[i], AppTheme.TextDim, AppTheme.SmallSize);
+                name.Margin = new Thickness(0, 0, 2, 0);
                 var value = AppTheme.Label("0000h", AppTheme.Text, AppTheme.MonoSize - 1, mono: true);
+                value.Margin = new Thickness(0, 0, 10, 0);
                 _segmentValues.Add(value);
                 segmentPanel.Children.Add(name);
                 segmentPanel.Children.Add(value);
@@ -283,7 +349,9 @@ namespace MikroLab.Studio.Workspaces
             for (int i = 0; i < flags.Length; i++)
             {
                 var name = AppTheme.Label(flags[i], AppTheme.TextDim, AppTheme.SmallSize);
+                name.Margin = new Thickness(0, 0, 2, 0);
                 var value = AppTheme.Label("0", AppTheme.TextMuted, AppTheme.MonoSize, mono: true);
+                value.Margin = new Thickness(0, 0, 10, 0);
                 _flagValues.Add(value);
                 segmentPanel.Children.Add(name);
                 segmentPanel.Children.Add(value);
@@ -291,10 +359,15 @@ namespace MikroLab.Studio.Workspaces
 
             root.Children.Add(MakeCard("Сегментные регистры · флаги", segmentPanel));
             Grid.SetRow(root.Children[^1], 1);
-            root.Children.Add(MakeCard("Память", _memoryView));
+            root.Children.Add(BuildMemoryCard());
             Grid.SetRow(root.Children[^1], 2);
+
+            var outputSplitter = MakeRowSplitter();
+            root.Children.Add(outputSplitter);
+            Grid.SetRow(outputSplitter, 3);
+
             root.Children.Add(MakeCard("Вывод программы (DOS)", _consoleView));
-            Grid.SetRow(root.Children[^1], 3);
+            Grid.SetRow(root.Children[^1], 4);
             return root;
         }
 
@@ -749,6 +822,7 @@ T2:     db      0, 0, '$'
                 }
 
                 _memoryView.Text = BuildMemoryDump64(state.RIP);
+                ApplyMemoryHighlight();
             }
             else
             {
@@ -779,13 +853,351 @@ T2:     db      0, 0, '$'
                 }
 
                 _memoryView.Text = BuildMemoryDump16(state.IP);
+                ApplyMemoryHighlight();
+            }
+        }
+
+        private GridSplitter MakeColumnSplitter(Action onDragStart)
+        {
+            var splitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Columns,
+                ShowsPreview = true,
+                Background = AppTheme.Brush(AppTheme.BorderSoft)
+            };
+            splitter.PointerPressed += (sender, args) => onDragStart();
+            splitter.PointerReleased += (sender, args) => SaveArchLayoutState();
+            return splitter;
+        }
+
+        private GridSplitter MakeRowSplitter()
+        {
+            var splitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Rows,
+                ShowsPreview = true,
+                Background = AppTheme.Brush(AppTheme.BorderSoft)
+            };
+            splitter.PointerReleased += (sender, args) => SaveArchLayoutState();
+            return splitter;
+        }
+
+        private void SaveArchLayoutState()
+        {
+            if (_rootGrid == null) return;
+
+            MikroLabSettings.StudioLayoutSettings layout = MikroLabSettings.LoadLayout();
+            double width = _rootGrid.Bounds.Width;
+            if (width > 0)
+                layout.ArchSplitFraction = _rootGrid.ColumnDefinitions[0].ActualWidth / width;
+            if (_inspectorGrid != null && _inspectorGrid.RowDefinitions[4].Height.IsAbsolute)
+                layout.ArchOutputHeight = (int)_inspectorGrid.RowDefinitions[4].Height.Value;
+            if (_leftGrid != null && _leftGrid.RowDefinitions[3].Height.IsAbsolute)
+                layout.ArchConsoleHeight = (int)_leftGrid.RowDefinitions[3].Height.Value;
+            MikroLabSettings.SaveLayout(layout);
+        }
+
+        private static TextBox MakeSmallBox(string text, double width)
+        {
+            return new TextBox
+            {
+                Text = text,
+                Width = width,
+                Height = 26,
+                Background = AppTheme.Brush(AppTheme.EditorBackground),
+                Foreground = AppTheme.Brush(AppTheme.Text),
+                BorderBrush = AppTheme.Brush(AppTheme.Border),
+                BorderThickness = new Thickness(1),
+                FontFamily = AppTheme.MonoFamily,
+                FontSize = AppTheme.MonoSmallSize,
+                Padding = new Thickness(6, 3),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        private static UiButton MakeSmallButton(string text, Action action, double width)
+        {
+            var button = new UiButton
+            {
+                Text = text,
+                Kind = UiButtonKind.Ghost,
+                Width = width,
+                Height = 26,
+                FontSize = AppTheme.SmallSize,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            button.Click += action;
+            return button;
+        }
+
+        private Control BuildMemoryCard()
+        {
+            var layout = new Grid
+            {
+                RowDefinitions = RowDefinitions.Parse("Auto,*"),
+                RowSpacing = 4
+            };
+
+            var toolbar = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6
+            };
+
+            _gotoBox = MakeSmallBox(_kind == ArchitectureKind.X64 ? "400000" : "0100", 76);
+            _gotoBox.KeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Enter) { GoToMemoryAddress(); args.Handled = true; }
+            };
+            toolbar.Children.Add(_gotoBox);
+            toolbar.Children.Add(MakeSmallButton("Перейти", GoToMemoryAddress, 64));
+
+            _searchBox = MakeSmallBox(_kind == ArchitectureKind.X64 ? "48 8B" : "3E 90", 92);
+            _searchBox.KeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Enter) { FindNextInMemory(); args.Handled = true; }
+            };
+            toolbar.Children.Add(_searchBox);
+            toolbar.Children.Add(MakeSmallButton("Найти", FindNextInMemory, 62));
+
+            _followPc = new MikroLab.Studio.Controls.ToggleSwitch
+            {
+                Text = _kind == ArchitectureKind.X64 ? "За RIP" : "За IP",
+                Checked = true,
+                Width = 92,
+                Height = 26,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _followPc.CheckedChanged += value =>
+            {
+                _followMemory = value;
+                if (value) _highlightAddress = -1;
+                RefreshPanels();
+            };
+            toolbar.Children.Add(_followPc);
+
+            _memoryStatus = AppTheme.Label(string.Empty, AppTheme.TextMuted, AppTheme.SmallSize);
+            _memoryStatus.VerticalAlignment = VerticalAlignment.Center;
+            _memoryStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+            toolbar.Children.Add(_memoryStatus);
+
+            layout.Children.Add(toolbar);
+            layout.Children.Add(_memoryView);
+            Grid.SetRow(_memoryView, 1);
+            return MakeCard("Память", layout);
+        }
+
+        private void GoToMemoryAddress()
+        {
+            string text = (_gotoBox.Text ?? string.Empty).Trim().TrimEnd('h', 'H');
+            if (_kind == ArchitectureKind.X64)
+            {
+                if (!ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong address))
+                {
+                    SetMemoryStatus("Адрес — hex, например 400000", AppTheme.Red);
+                    return;
+                }
+                _memoryTop64 = address;
+            }
+            else
+            {
+                if (!int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int address))
+                {
+                    SetMemoryStatus("Адрес — hex, например 0100", AppTheme.Red);
+                    return;
+                }
+                _memoryTop16 = address;
+            }
+
+            _highlightAddress = -1;
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            SetMemoryStatus(string.Empty, AppTheme.TextMuted);
+            RefreshPanels();
+        }
+
+        private void FindNextInMemory()
+        {
+            if (!MemorySearch.TryParseHexPattern(_searchBox.Text, out byte[] pattern))
+            {
+                SetMemoryStatus("Некорректный HEX-шаблон", AppTheme.Red);
+                return;
+            }
+
+            if (_kind == ArchitectureKind.X64)
+            {
+                if (!FindNextInSparseMemory(pattern, out ulong found))
+                {
+                    _lastFound64 = -1;
+                    SetMemoryStatus("Не найдено: " + BitConverter.ToString(pattern).Replace("-", " "), AppTheme.Amber);
+                    return;
+                }
+
+                _lastFound64 = (long)found;
+                _memoryTop64 = found >= 16 ? found - 16 : 0;
+                _highlightAddress = (long)found;
+                SetMemoryStatus("Найдено: " + found.ToString("X8") + "h", AppTheme.Green);
+            }
+            else
+            {
+                int found = MemorySearch.FindNext(_memory.Capture(), pattern, (int)_lastFound16);
+                if (found < 0)
+                {
+                    _lastFound16 = -1;
+                    SetMemoryStatus("Не найдено: " + BitConverter.ToString(pattern).Replace("-", " "), AppTheme.Amber);
+                    return;
+                }
+
+                _lastFound16 = found;
+                _memoryTop16 = Math.Max(0, found - 16);
+                _highlightAddress = found;
+                SetMemoryStatus("Найдено: " + found.ToString("X6") + "h", AppTheme.Green);
+            }
+
+            _followMemory = false;
+            if (_followPc != null) _followPc.Checked = false;
+            RefreshPanels();
+        }
+
+        private bool FindNextInSparseMemory(byte[] pattern, out ulong address)
+        {
+            X64MemorySnapshot snapshot = _memory64.Capture();
+            var order = new int[snapshot.PageNumbers.Length];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            Array.Sort(order, (a, b) => snapshot.PageNumbers[a].CompareTo(snapshot.PageNumbers[b]));
+
+            ulong start = _lastFound64 < 0 ? 0UL : (ulong)_lastFound64 + 1;
+            foreach (int index in order)
+            {
+                ulong pageBase = (ulong)(uint)snapshot.PageNumbers[index] << 12;
+                byte[] data = snapshot.PageData[index];
+                int from = start > pageBase ? (int)Math.Min((ulong)data.Length, start - pageBase) : 0;
+                int found = MemorySearch.Find(data, pattern, from);
+                if (found >= 0)
+                {
+                    address = pageBase + (ulong)found;
+                    return true;
+                }
+            }
+
+            foreach (int index in order)
+            {
+                ulong pageBase = (ulong)(uint)snapshot.PageNumbers[index] << 12;
+                byte[] data = snapshot.PageData[index];
+                int found = MemorySearch.Find(data, pattern, 0);
+                if (found >= 0 && pageBase + (ulong)found < start)
+                {
+                    address = pageBase + (ulong)found;
+                    return true;
+                }
+            }
+
+            address = 0;
+            return false;
+        }
+
+        private void SetMemoryStatus(string text, Avalonia.Media.Color color)
+        {
+            if (_memoryStatus == null) return;
+            _memoryStatus.Foreground = AppTheme.Brush(color);
+            _memoryStatus.Text = text;
+        }
+
+        private void ApplyMemoryHighlight()
+        {
+            if (_highlightAddress < 0) return;
+
+            long dumpStart = _kind == ArchitectureKind.X64 ? (long)_dumpStart64 : _dumpStart16;
+            if (_highlightAddress < dumpStart || _highlightAddress >= dumpStart + 12 * 16) return;
+
+            string text = _memoryView.Text ?? string.Empty;
+            int newline = text.IndexOf('\n');
+            if (newline < 0) return;
+            int lineLength = newline + 1;
+
+            int offset = (int)(_highlightAddress - dumpStart);
+            int line = offset / 16;
+            int column = offset % 16;
+            int position = line * lineLength + (_kind == ArchitectureKind.X64 ? 10 : 6) + column * 3;
+            if (position + 2 > text.Length) return;
+
+            _memoryView.SelectionBrush = AppTheme.Brush(AppTheme.Amber);
+            _memoryView.SelectionStart = position;
+            _memoryView.SelectionEnd = position + 2;
+        }
+
+        private async Task EditRegisterAsync(int index)
+        {
+            Window owner = TopLevel.GetTopLevel(this) as Window;
+            if (_kind == ArchitectureKind.X64)
+            {
+                if (index < 16)
+                {
+                    ulong? value = await RegisterEditDialog.ShowAsync64(owner, Register64Names[index], _cpu64.State.GetGpr(index));
+                    if (value.HasValue) _cpu64.State.SetGpr(index, value.Value);
+                }
+                else if (index == 16)
+                {
+                    ulong? value = await RegisterEditDialog.ShowAsync64(owner, "RIP", _cpu64.State.RIP);
+                    if (value.HasValue) _cpu64.State.RIP = value.Value;
+                }
+                else
+                {
+                    ushort? value = await RegisterEditDialog.ShowAsync(owner, "RFLAGS", _cpu64.State.Flags, 4);
+                    if (value.HasValue) _cpu64.State.Flags = value.Value;
+                }
+            }
+            else
+            {
+                string name = index < Register16Names.Length ? Register16Names[index] : (index == 8 ? "IP" : "FLAGS");
+                ushort? value = await RegisterEditDialog.ShowAsync(owner, name, GetRegister16(index), 4);
+                if (value.HasValue) SetRegister16(index, value.Value);
+            }
+
+            RefreshPanels();
+        }
+
+        private ushort GetRegister16(int index)
+        {
+            I8086CpuState state = _cpu.State;
+            switch (index)
+            {
+                case 0: return state.AX;
+                case 1: return state.CX;
+                case 2: return state.DX;
+                case 3: return state.BX;
+                case 4: return state.SP;
+                case 5: return state.BP;
+                case 6: return state.SI;
+                case 7: return state.DI;
+                case 8: return state.IP;
+                default: return state.Flags;
+            }
+        }
+
+        private void SetRegister16(int index, ushort value)
+        {
+            I8086CpuState state = _cpu.State;
+            switch (index)
+            {
+                case 0: state.AX = value; break;
+                case 1: state.CX = value; break;
+                case 2: state.DX = value; break;
+                case 3: state.BX = value; break;
+                case 4: state.SP = value; break;
+                case 5: state.BP = value; break;
+                case 6: state.SI = value; break;
+                case 7: state.DI = value; break;
+                case 8: state.IP = value; break;
+                default: state.Flags = value; break;
             }
         }
 
         private string BuildMemoryDump16(int ip)
         {
             StringBuilder builder = new StringBuilder();
-            int start = Math.Max(0, ip - 16);
+            int start = _followMemory ? Math.Max(0, ip - 16) : Math.Max(0, _memoryTop16);
+            _dumpStart16 = start;
             for (int row = 0; row < 12; row++)
             {
                 int address = start + row * 16;
@@ -808,17 +1220,18 @@ T2:     db      0, 0, '$'
         private string BuildMemoryDump64(ulong rip)
         {
             StringBuilder builder = new StringBuilder();
-            int start = (int)Math.Max(0UL, rip - 16);
+            ulong start = _followMemory ? (rip >= 16 ? rip - 16 : 0UL) : _memoryTop64;
+            _dumpStart64 = start;
             for (int row = 0; row < 12; row++)
             {
-                int address = start + row * 16;
+                ulong address = start + (ulong)(row * 16);
                 builder.Append(address.ToString("X8")).Append('h');
                 for (int i = 0; i < 16; i++)
-                    builder.Append(' ').Append(_memory64.ReadByte((ulong)(address + i)).ToString("X2"));
+                    builder.Append(' ').Append(_memory64.ReadByte(address + (ulong)i).ToString("X2"));
                 builder.Append("  ");
                 for (int i = 0; i < 16; i++)
                 {
-                    byte value = _memory64.ReadByte((ulong)(address + i));
+                    byte value = _memory64.ReadByte(address + (ulong)i);
                     builder.Append(value >= 32 && value < 127 ? (char)value : '.');
                 }
 

@@ -1268,6 +1268,14 @@ namespace MikroLab.Studio
                         {
                             SwitchTo(Workspace.Laboratory);
                         }
+                        else if (_captureWorkspace == "i8086")
+                        {
+                            SwitchTo(Workspace.I8086);
+                        }
+                        else if (_captureWorkspace == "x64")
+                        {
+                            SwitchTo(Workspace.X64);
+                        }
                         else
                         {
                             SwitchTo(Workspace.Studio);

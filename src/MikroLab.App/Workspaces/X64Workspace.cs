@@ -246,7 +246,7 @@ namespace MikroLab.App.Workspaces
             if (_layout.ArchOutputHeight >= 70 && _layout.ArchOutputHeight <= 400)
                 _outputHeight = _layout.ArchOutputHeight;
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 6));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, _outputHeight));
@@ -344,7 +344,7 @@ namespace MikroLab.App.Workspaces
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
+                WrapContents = true,
                 BackColor = Color.Transparent,
                 Padding = new Padding(6, 0, 0, 0)
             };
@@ -704,9 +704,9 @@ message: db      'RAX = ', '$'
         {
             X64CpuState state = _cpu.State;
             for (int i = 0; i < RegisterNames.Length; i++)
-                _registerValues[i].Text = state.GetGpr(i).ToString("X16") + "h";
+                _registerValues[i].Text = state.GetGpr(i).ToString("X") + "h";
 
-            _specialValues[0].Text = state.RIP.ToString("X16") + "h";
+            _specialValues[0].Text = state.RIP.ToString("X") + "h";
             _specialValues[1].Text = state.Flags.ToString("X4") + "h";
 
             ushort[] segments = { state.CS, state.DS, state.ES, state.FS, state.GS, state.SS };
