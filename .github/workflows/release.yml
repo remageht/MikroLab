@@ -305,6 +305,7 @@ jobs:
           case "$TAG" in
             *-*) PRERELEASE="--prerelease" ;;
           esac
+          ( cd release-assets && sha256sum MikroLab.exe MikroLab-*.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "MikroLab $TAG" --notes-file release-notes.md $PRERELEASE
           else
