@@ -67,13 +67,49 @@ namespace MikroLab.Cli
             return 0;
         }
 
-        private static void InjectRedirectedStdin(I8086Console console)
+        private static void InjectInputs(I8086Console console, string[] args)
         {
-            if (!Console.IsInputRedirected) return;
+            bool injected = false;
+
+            string inputFile = args == null ? null : GetOption(args, "--input-file");
+            if (!string.IsNullOrEmpty(inputFile))
+            {
+                foreach (char c in File.ReadAllText(inputFile))
+                    console.InjectKey(c);
+                injected = true;
+            }
+
+            string input = args == null ? null : GetOption(args, "--input");
+            if (input != null)
+            {
+                for (int i = 0; i < input.Length; i++)
+                {
+                    char c = input[i];
+                    if (c == '\\' && i + 1 < input.Length)
+                    {
+                        char next = input[++i];
+                        c = next == 'r' ? '\r' : next == 'n' ? '\n' : next == 't' ? '\t' : next;
+                    }
+                    console.InjectKey(c);
+                }
+                injected = true;
+            }
+
+            if (injected || !Console.IsInputRedirected) return;
 
             string stdin = Console.In.ReadToEnd();
             foreach (char c in stdin)
                 console.InjectKey(c);
+        }
+
+        private static string GetOption(string[] args, string name)
+        {
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            }
+            return null;
         }
 
         public static int Run(string[] args, string sourcePath)
@@ -96,7 +132,7 @@ namespace MikroLab.Cli
             I8086Console console = new I8086Console();
             I8086Cpu cpu = new I8086Cpu(memory, console);
             cpu.LoadProgram(result.Image, 0x0000, result.Origin);
-            InjectRedirectedStdin(console);
+            InjectInputs(console, args);
 
             int executed = 0;
             while (executed < maxSteps && cpu.Step())

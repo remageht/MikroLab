@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -28,6 +29,7 @@ namespace MikroLab.Tests
             Test_CurrentPlatformAssetIsKnown();
             Test_DownloadedStateRequiresSizeAndHash();
             Test_DownloadWritesVerifiedFile();
+            Test_DownloadResumesFromPartFile();
             Test_DownloadRejectsHashMismatch();
             Test_ExtractTarGzBlocksTraversal();
 
@@ -171,6 +173,46 @@ namespace MikroLab.Tests
             Pass("verified download lands as the final file without a .part left behind");
         }
 
+        private static void Test_DownloadResumesFromPartFile()
+        {
+            string root = NewTempDir();
+            try
+            {
+                byte[] payload = Encoding.UTF8.GetBytes("fake MikroLab.exe payload");
+                var release = new ReleaseInfo { TagName = "v9.9.9" };
+                var asset = new ReleaseAssetInfo
+                {
+                    Name = "MikroLab.exe",
+                    Size = payload.Length,
+                    Digest = "sha256:" + Sha256Hex(payload),
+                    DownloadUrl = "https://github.com/remageht/MikroLab/releases/download/v9.9.9/MikroLab.exe"
+                };
+
+                string finalPath = EmulatorReleaseManager.GetAssetPath(root, "v9.9.9", asset.Name);
+                Directory.CreateDirectory(Path.GetDirectoryName(finalPath));
+                File.WriteAllBytes(finalPath + ".part", payload.Take(5).ToArray());
+
+                var handler = new RangeStubHandler(payload);
+                using (var client = new HttpClient(handler))
+                {
+                    string path = EmulatorReleaseManager.DownloadAsync(root, release, asset, null, CancellationToken.None, client)
+                        .GetAwaiter().GetResult();
+
+                    Assert(handler.LastRangeFrom == 5,
+                        "resume must request the missing tail via Range, got from=" + handler.LastRangeFrom);
+                    Assert(File.ReadAllText(path) == Encoding.UTF8.GetString(payload),
+                        "resumed download must produce the full payload");
+                    Assert(!File.Exists(path + ".part"), "no .part file must remain after resume completes");
+                }
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+
+            Pass("interrupted download resumes from the .part file via Range");
+        }
+
         private static void Test_DownloadRejectsHashMismatch()
         {
             string root = NewTempDir();
@@ -250,6 +292,27 @@ namespace MikroLab.Tests
             }
 
             Pass("tar.gz extraction keeps entries inside the destination");
+        }
+
+        private sealed class RangeStubHandler : HttpMessageHandler
+        {
+            private readonly byte[] _data;
+
+            public long? LastRangeFrom { get; private set; }
+
+            public RangeStubHandler(byte[] data) { _data = data; }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                long from = request.Headers.Range?.Ranges.FirstOrDefault()?.From ?? 0;
+                LastRangeFrom = from;
+
+                var slice = new byte[_data.Length - from];
+                Array.Copy(_data, (int)from, slice, 0, slice.Length);
+                var content = new ByteArrayContent(slice);
+                content.Headers.ContentLength = slice.Length;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content });
+            }
         }
 
         private sealed class StubHandler : HttpMessageHandler

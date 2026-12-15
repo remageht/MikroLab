@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -240,27 +242,56 @@ namespace MikroLab.Presentation
             client = client ?? CreateHttpClient(download: true);
             try
             {
-                using (HttpResponseMessage response = await client
-                    .GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                    .ConfigureAwait(false))
+                // Resume: a leftover .part from a cancelled/failed download is
+                // continued with an HTTP Range request instead of starting over.
+                long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+                if (existing > 0 && asset.Size > 0 && existing > asset.Size)
                 {
-                    response.EnsureSuccessStatusCode();
-                    long total = asset.Size > 0 ? asset.Size : (response.Content.Headers.ContentLength ?? 0);
-                    long done = 0;
+                    TryDelete(partPath);
+                    existing = 0;
+                }
 
-                    using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-                    using (FileStream target = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024))
+                if (existing <= 0 || asset.Size <= 0 || existing < asset.Size)
+                {
+                    using (var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl))
                     {
-                        byte[] buffer = new byte[128 * 1024];
-                        int read;
-                        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                        if (existing > 0)
+                            request.Headers.Range = new RangeHeaderValue(existing, null);
+
+                        using (HttpResponseMessage response = await client
+                            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                            .ConfigureAwait(false))
                         {
-                            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                            done += read;
-                            progress?.Report(new ReleaseDownloadProgress { BytesDone = done, TotalBytes = total });
+                            response.EnsureSuccessStatusCode();
+                            bool append = existing > 0 && response.StatusCode == HttpStatusCode.PartialContent;
+                            long total = asset.Size > 0
+                                ? asset.Size
+                                : (append ? existing : 0) + (response.Content.Headers.ContentLength ?? 0);
+                            long done = append ? existing : 0;
+
+                            using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+                            using (FileStream target = new FileStream(
+                                partPath,
+                                append ? FileMode.Append : FileMode.Create,
+                                FileAccess.Write, FileShare.None, 128 * 1024))
+                            {
+                                byte[] buffer = new byte[128 * 1024];
+                                int read;
+                                while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                                {
+                                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                                    done += read;
+                                    progress?.Report(new ReleaseDownloadProgress { BytesDone = done, TotalBytes = total });
+                                }
+                            }
                         }
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                // Keep the .part file: the next attempt resumes from it.
+                throw;
             }
             catch
             {
