@@ -38,6 +38,12 @@ namespace MikroLab.Presentation
 
         public bool ShowDevices { get; set; } = true;
 
+        public string LastWorkspace { get; set; } = "Studio";
+
+        public int InspectorTab { get; set; }
+
+        public string CpuProfile { get; set; } = "Extended";
+
         /// <summary>
         /// Panel sizes chosen by dragging splitters in the Studio and
         /// Laboratory workspaces. Stored in a separate file from the main

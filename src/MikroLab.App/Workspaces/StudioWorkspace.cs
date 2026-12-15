@@ -32,6 +32,11 @@ namespace MikroLab.App.Workspaces
         private readonly Label _profileLabel;
         private readonly Control _rightFlow;
         private int _responsiveWidth = -1;
+        private int _currentInspector;
+
+        public int CurrentInspectorIndex => _currentInspector;
+
+        public event Action<int> InspectorChanged;
         private TableLayoutPanel _leftLayout;
         private bool _inspectorCustomWidth;
         private bool _memoryCustomWidth;
@@ -1112,6 +1117,9 @@ namespace MikroLab.App.Workspaces
 
         private void SelectInspector(int index)
         {
+            _currentInspector = index;
+            InspectorChanged?.Invoke(index);
+
             for (int i = 0; i < _inspectorTabs.Length; i++)
             {
                 _inspectorTabs[i].Active = i == index;

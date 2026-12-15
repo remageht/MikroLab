@@ -72,6 +72,7 @@ namespace MikroLab.Studio
         private readonly UiButton _fileButton;
         private readonly UiButton _settingsButton;
         private readonly MikroLabSettings _settings = MikroLabSettings.Load();
+        private bool _restoringSession;
         private readonly ThemedDropDown _speedBox;
         private readonly DispatcherTimer _uiTimer;
 
@@ -409,7 +410,9 @@ namespace MikroLab.Studio
             _uiTimer.Start();
 
             _host.Session.PublishSnapshot();
-            SwitchTo(Workspace.Studio);
+            _studio.InspectorChanged += index => { _settings.InspectorTab = index; _settings.Save(); };
+            _host.CpuProfileChanged += profile => { _settings.CpuProfile = profile.ToString(); _settings.Save(); };
+            RestoreSession();
             UpdateTitle();
             PumpUi();
 
@@ -477,9 +480,38 @@ namespace MikroLab.Studio
             _studio.HostSetFontScale(_settings.EditorFontScale);
         }
 
+        private void RestoreSession()
+        {
+            _restoringSession = true;
+            try
+            {
+                if (Enum.TryParse(_settings.CpuProfile, out MikroLab.Core.Cpu.CpuProfile profile) &&
+                    profile != _host.CpuProfile)
+                {
+                    _host.SwitchCpuProfile(profile);
+                }
+
+                _studio.HostSelectInspector(Math.Max(0, Math.Min(3, _settings.InspectorTab)));
+
+                Workspace workspace = Enum.TryParse(_settings.LastWorkspace, out Workspace parsed)
+                    ? parsed
+                    : Workspace.Studio;
+                SwitchTo(workspace);
+            }
+            finally
+            {
+                _restoringSession = false;
+            }
+        }
+
         private void SwitchTo(Workspace workspace)
         {
             _workspace = workspace;
+            if (!_restoringSession)
+            {
+                _settings.LastWorkspace = workspace.ToString();
+                _settings.Save();
+            }
             bool studio = workspace == Workspace.Studio;
             bool laboratory = workspace == Workspace.Laboratory;
             bool i8086 = workspace == Workspace.I8086;

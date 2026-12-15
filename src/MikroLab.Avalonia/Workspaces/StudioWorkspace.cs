@@ -43,6 +43,11 @@ namespace MikroLab.Studio.Workspaces
         private bool _inspectorCollapsed;
         private bool _memoryCollapsed;
         private bool _outputCollapsed;
+        private int _currentInspector;
+
+        public int CurrentInspectorIndex => _currentInspector;
+
+        public event Action<int> InspectorChanged;
         private double _savedInspectorWidth = 320;
         private double _savedMemoryWidth = 480;
         private double _savedOutputHeight = 166;
@@ -974,6 +979,9 @@ namespace MikroLab.Studio.Workspaces
 
         private void SelectInspector(int index)
         {
+            _currentInspector = index;
+            InspectorChanged?.Invoke(index);
+
             for (int i = 0; i < _inspectorTabs.Length; i++)
             {
                 _inspectorTabs[i].Active = i == index;

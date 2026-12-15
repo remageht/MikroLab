@@ -31,6 +31,7 @@ namespace MikroLab.Studio.Dialogs
         private readonly UiButton _download;
         private readonly UiButton _install;
         private readonly UiButton _delete;
+        private readonly UiButton _checkUpdates;
 
         private readonly Dictionary<string, Border> _rowBorders = new Dictionary<string, Border>();
         private readonly Dictionary<string, TextBlock> _rowStates = new Dictionary<string, TextBlock>();
@@ -109,30 +110,36 @@ namespace MikroLab.Studio.Dialogs
 
             var buttons = new Grid
             {
-                ColumnDefinitions = ColumnDefinitions.Parse("Auto,Auto,Auto,*"),
+                ColumnDefinitions = ColumnDefinitions.Parse("Auto,Auto,Auto,Auto,*"),
                 Margin = new Thickness(0, 6, 0, 0)
             };
 
-            _download = MakeButton("Скачать", UiButtonKind.Primary, 122, null);
+            _checkUpdates = MakeButton("Проверить обновления", UiButtonKind.Ghost, 150, null);
+            _checkUpdates.Click += () => _ = CheckForUpdatesAsync();
+            buttons.Children.Add(_checkUpdates);
+
+            _download = MakeButton("Скачать", UiButtonKind.Primary, 92, null);
+            _download.Margin = new Thickness(8, 0, 0, 0);
             _download.Click += () => _ = OnDownloadClickedAsync();
             buttons.Children.Add(_download);
+            Grid.SetColumn(_download, 1);
 
-            _install = MakeButton("Установить и запустить", UiButtonKind.Secondary, 196, null);
+            _install = MakeButton("Установить и запустить", UiButtonKind.Secondary, 176, null);
             _install.Margin = new Thickness(8, 0, 0, 0);
             _install.Click += () => _ = OnInstallClickedAsync();
             buttons.Children.Add(_install);
-            Grid.SetColumn(_install, 1);
+            Grid.SetColumn(_install, 2);
 
-            _delete = MakeButton("Удалить", UiButtonKind.Ghost, 96, null);
+            _delete = MakeButton("Удалить", UiButtonKind.Ghost, 80, null);
             _delete.Margin = new Thickness(8, 0, 0, 0);
             _delete.Click += () => OnDeleteClicked();
             buttons.Children.Add(_delete);
-            Grid.SetColumn(_delete, 2);
+            Grid.SetColumn(_delete, 3);
 
-            var close = MakeButton("Закрыть", UiButtonKind.Secondary, 100, () => Close(null));
+            var close = MakeButton("Закрыть", UiButtonKind.Secondary, 92, () => Close(null));
             close.HorizontalAlignment = HorizontalAlignment.Right;
             buttons.Children.Add(close);
-            Grid.SetColumn(close, 3);
+            Grid.SetColumn(close, 4);
 
             root.Children.Add(buttons);
             Content = root;
@@ -291,10 +298,42 @@ namespace MikroLab.Studio.Dialogs
             bool present = asset != null && _selected != null &&
                            EmulatorReleaseManager.IsPresent(asset, _selected.TagName);
 
+            _checkUpdates.IsEnabled = !_downloading;
             _download.IsEnabled = !_loading && !_downloading && asset != null && !present;
             _download.Text = _downloading ? "Отмена" : "Скачать";
             _install.IsEnabled = !_loading && !_downloading && present;
             _delete.IsEnabled = !_loading && !_downloading && present;
+        }
+
+        private async Task CheckForUpdatesAsync()
+        {
+            if (_loading)
+            {
+                SetStatus("Список версий ещё загружается…", AppTheme.TextMuted);
+                return;
+            }
+
+            if (_releases.Count == 0)
+                await LoadReleasesAsync();
+            if (_loading || _releases.Count == 0) return;
+
+            ReleaseInfo latest = EmulatorReleaseManager.FindLatestStable(_releases);
+            if (latest == null)
+            {
+                SetStatus("Стабильные версии не найдены.", AppTheme.Amber);
+                return;
+            }
+
+            if (!EmulatorReleaseManager.IsNewerVersion(latest.TagName, CurrentTag))
+            {
+                SetStatus("Установлена последняя стабильная версия " + CurrentTag + ".", AppTheme.Green);
+                return;
+            }
+
+            _selected = latest;
+            RefreshList();
+            SetStatus("Доступна новая версия " + latest.TagName + " — нажмите «Скачать».", AppTheme.Green);
+            UpdateButtons();
         }
 
         private async Task OnDownloadClickedAsync()

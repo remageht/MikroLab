@@ -28,6 +28,7 @@ namespace MikroLab.App
         private readonly UiButton _download;
         private readonly UiButton _install;
         private readonly UiButton _delete;
+        private readonly UiButton _checkUpdates;
 
         private List<ReleaseInfo> _releases = new List<ReleaseInfo>();
         private CancellationTokenSource _downloadCts;
@@ -120,13 +121,24 @@ namespace MikroLab.App
             _status.Location = new Point(18, 366);
             Controls.Add(_status);
 
+            _checkUpdates = new UiButton
+            {
+                Text = "Проверить обновления",
+                Kind = UiButtonKind.Ghost,
+                Width = 140,
+                Height = 32,
+                Location = new Point(18, 398)
+            };
+            _checkUpdates.Click += async (sender, args) => await CheckForUpdatesAsync();
+            Controls.Add(_checkUpdates);
+
             _download = new UiButton
             {
                 Text = "Скачать",
                 Kind = UiButtonKind.Primary,
-                Width = 122,
+                Width = 92,
                 Height = 32,
-                Location = new Point(18, 398)
+                Location = new Point(166, 398)
             };
             _download.Click += async (sender, args) => await OnDownloadClickedAsync();
             Controls.Add(_download);
@@ -135,9 +147,9 @@ namespace MikroLab.App
             {
                 Text = "Установить и запустить",
                 Kind = UiButtonKind.Secondary,
-                Width = 196,
+                Width = 168,
                 Height = 32,
-                Location = new Point(148, 398)
+                Location = new Point(266, 398)
             };
             _install.Click += async (sender, args) => await OnInstallClickedAsync();
             Controls.Add(_install);
@@ -146,9 +158,9 @@ namespace MikroLab.App
             {
                 Text = "Удалить",
                 Kind = UiButtonKind.Ghost,
-                Width = 96,
+                Width = 76,
                 Height = 32,
-                Location = new Point(352, 398)
+                Location = new Point(442, 398)
             };
             _delete.Click += (sender, args) => OnDeleteClicked();
             Controls.Add(_delete);
@@ -157,9 +169,9 @@ namespace MikroLab.App
             {
                 Text = "Закрыть",
                 Kind = UiButtonKind.Secondary,
-                Width = 100,
+                Width = 84,
                 Height = 32,
-                Location = new Point(522, 398)
+                Location = new Point(526, 398)
             };
             close.Click += (sender, args) => Close();
             Controls.Add(close);
@@ -270,12 +282,52 @@ namespace MikroLab.App
             ReleaseAssetInfo asset = release?.FindAsset(SelectedAssetName);
             bool present = asset != null && EmulatorReleaseManager.IsPresent(asset, release.TagName);
 
+            _checkUpdates.Enabled = !_downloading;
             _download.Enabled = !_loading && !_downloading && release != null && asset != null && !present;
             _download.Text = _downloading ? "Отмена" : "Скачать";
             _install.Enabled = !_loading && !_downloading && present;
             _delete.Enabled = !_loading && !_downloading && present;
 
             if (_downloading) _install.Text = "Установить и запустить";
+        }
+
+        private async Task CheckForUpdatesAsync()
+        {
+            if (_loading)
+            {
+                SetStatus("Список версий ещё загружается…", AppTheme.TextMuted);
+                return;
+            }
+
+            if (_releases.Count == 0)
+                await LoadReleasesAsync();
+            if (_loading || _releases.Count == 0) return;
+
+            ReleaseInfo latest = EmulatorReleaseManager.FindLatestStable(_releases);
+            if (latest == null)
+            {
+                SetStatus("Стабильные версии не найдены.", AppTheme.Amber);
+                return;
+            }
+
+            if (!EmulatorReleaseManager.IsNewerVersion(latest.TagName, CurrentTag))
+            {
+                SetStatus("Установлена последняя стабильная версия " + CurrentTag + ".", AppTheme.Green);
+                return;
+            }
+
+            foreach (ListViewItem item in _list.Items)
+            {
+                if (item.Tag is ReleaseInfo release && release.TagName == latest.TagName)
+                {
+                    item.Selected = true;
+                    item.EnsureVisible();
+                    break;
+                }
+            }
+
+            SetStatus("Доступна новая версия " + latest.TagName + " — нажмите «Скачать».", AppTheme.Green);
+            UpdateButtons();
         }
 
         private async Task OnDownloadClickedAsync()

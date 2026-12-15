@@ -153,6 +153,32 @@ namespace MikroLab.Presentation
             }
         }
 
+        /// <summary>First stable (non-prerelease) release, or null when there is none.</summary>
+        public static ReleaseInfo FindLatestStable(IReadOnlyList<ReleaseInfo> releases)
+        {
+            if (releases == null) return null;
+            foreach (ReleaseInfo release in releases)
+            {
+                if (release != null && !release.IsPrerelease && TryParseVersion(release.TagName) != null)
+                    return release;
+            }
+            return null;
+        }
+
+        public static bool IsNewerVersion(string tag, string currentTag)
+        {
+            Version candidate = TryParseVersion(tag);
+            Version current = TryParseVersion(currentTag);
+            return candidate != null && current != null && candidate.CompareTo(current) > 0;
+        }
+
+        private static Version TryParseVersion(string tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag)) return null;
+            string trimmed = tag.Trim().TrimStart('v', 'V');
+            return Version.TryParse(trimmed, out Version version) ? version : null;
+        }
+
         public static List<ReleaseInfo> ParseReleases(string json)
         {
             var releases = new List<ReleaseInfo>();

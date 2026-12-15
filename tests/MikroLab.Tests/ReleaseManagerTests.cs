@@ -30,6 +30,7 @@ namespace MikroLab.Tests
             Test_DownloadedStateRequiresSizeAndHash();
             Test_DownloadWritesVerifiedFile();
             Test_DownloadResumesFromPartFile();
+            Test_FindLatestStable();
             Test_DownloadRejectsHashMismatch();
             Test_ExtractTarGzBlocksTraversal();
 
@@ -211,6 +212,19 @@ namespace MikroLab.Tests
             }
 
             Pass("interrupted download resumes from the .part file via Range");
+        }
+
+        private static void Test_FindLatestStable()
+        {
+            var releases = EmulatorReleaseManager.ParseReleases(SampleJson);
+            ReleaseInfo latest = EmulatorReleaseManager.FindLatestStable(releases);
+            Assert(latest != null && latest.TagName == "v1.12.0", "latest stable must skip the beta entry");
+            Assert(EmulatorReleaseManager.IsNewerVersion("v1.13.0", "v1.12.0"), "v1.13.0 must be newer than v1.12.0");
+            Assert(!EmulatorReleaseManager.IsNewerVersion("v1.12.0", "v1.12.0"), "same version must not count as newer");
+            Assert(!EmulatorReleaseManager.IsNewerVersion("v1.0.0-beta.1", "v0.9.0"),
+                "beta tags are not comparable stable versions");
+
+            Pass("latest stable lookup and version comparison work");
         }
 
         private static void Test_DownloadRejectsHashMismatch()
